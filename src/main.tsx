@@ -32,6 +32,7 @@ function App() {
   const [modal, setModal] = useState<ModalName>(null)
   const [recap, setRecap] = useState<Recap | null>(null)
   const [card, setCard] = useState<Card | null>(() => decodeCard(location.hash))
+  const [opponent, setOpponent] = useState<Card | null>(null)
   const [files, setFiles] = useState<File[] | null>(null)
   const [drag, setDrag] = useState(false)
   const [invalid, setInvalid] = useState(() => location.hash.startsWith('#card=') && !card)
@@ -46,9 +47,7 @@ function App() {
       const target = opener.current?.isConnected
         ? opener.current
         : document.querySelector<HTMLElement>(
-            prev === 'story' && opener.current?.classList.contains('secondary')
-              ? '.ctas .secondary'
-              : '.ctas .primary',
+            opener.current?.classList.contains('secondary') ? '.ctas .secondary' : '.ctas .primary',
           )
       target?.focus({ preventScroll: true })
     } else if (!modal) document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
@@ -67,6 +66,7 @@ function App() {
   }
   function open(n: ModalName) {
     if (n) rememberOpener()
+    if (!n) setOpponent(null)
     setDrag(false)
     setFiles(null)
     setModal(n)
@@ -80,6 +80,10 @@ function App() {
   }
   function create() {
     home()
+    if (card && !recap) {
+      setOpponent(card)
+      if (card.year >= 2025 && card.year <= currentYear) change(card.year)
+    }
     open('start')
   }
   function play(data?: Summary) {
@@ -162,6 +166,7 @@ function App() {
           open={open}
           play={play}
           files={files}
+          opponent={opponent}
         />
       )}
       {drag && !modal && <div className="dropOverlay heavy">Drop your Wrapped JSON</div>}

@@ -22,6 +22,12 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
   const size = sizes[card.format]
   const filename = 'codex-wrapped-' + card.year + '.png'
   const patch = (v: Partial<Card>) => {
+    const preview = canvas.current?.getBoundingClientRect()
+    if (preview && preview.bottom < 80)
+      canvas.current?.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
     setReady(false)
     setNote('')
     setFallback('')
@@ -133,7 +139,10 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
           <h2>{visitor ? 'A year in Codex.' : 'Make it yours.'}</h2>
           {visitor ? (
             <>
-              <p>Someone shared their Codex Wrapped with you. Make your own from your local activity.</p>
+              <p>
+                See how your year compares. Open your local activity for a side-by-side look. Only you
+                can see the comparison.
+              </p>
               <button className="primary" onClick={create}>
                 Get my Wrapped <ArrowRight size={19} />
               </button>

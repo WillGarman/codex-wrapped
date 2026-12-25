@@ -21,7 +21,8 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
         if (!e.currentTarget.contains(e.relatedTarget)) set(false)
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (open && e.key === 'Escape') {
+          e.preventDefault()
           set(false)
           toggle.current?.focus()
           e.stopPropagation()

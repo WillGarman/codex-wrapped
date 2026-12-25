@@ -332,3 +332,47 @@ kbd {
     font-size: 13px;
   }
 }
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: center;
+  table-layout: fixed;
+}
+.compare td,
+.compare th {
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.compare th:first-child {
+  text-align: left;
+}
+.compare th {
+  font-weight: 650;
+}
+.compare td.high {
+  color: var(--blue);
+  font-weight: 800;
+}
+.compare thead th:nth-child(2) {
+  background: var(--blue);
+  color: #fff;
+  border-radius: 9px 9px 0 0;
+}
+.compare tbody td:nth-child(2) {
+  background: #e9edff;
+}
+@media (max-width: 420px) {
+  .compare {
+    font-size: 12px;
+  }
+  .statGrid b {
+    font-size: clamp(18px, 6vw, 28px);
+  }
+  .statGrid > div {
+    padding: 13px 4px;
+  }
+  .statGrid span {
+    font-size: 12px;
+  }
+}

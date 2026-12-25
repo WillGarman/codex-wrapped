@@ -6,7 +6,7 @@
 
 ## Use it
 
-Choose a year and click **Get my Wrapped**. Select the sessions folder in your Codex home, usually `~/.codex/sessions`. You can also run the [Codex skill](docs/skill.md) or the [standalone Node exporter](docs/collector.md) to include archived sessions. Drop the summary JSON onto the site. The demo uses synthetic data.
+Choose a year and click **Get my Wrapped**. Select the sessions folder in your Codex home, usually `~/.codex/sessions`. You can also run the [Codex skill](docs/skill.md) or the [standalone Node exporter](docs/collector.md) to include archived sessions. Drop the summary JSON onto the site. The demo uses synthetic data. Open a shared card and select **Get my Wrapped** to compare the two recaps locally.
 
 Use the arrow keys, tap the sides or swipe to change chapters. The playback control pauses the story. Reduced-motion users start paused. The last chapter opens a card editor with four layouts, five palettes and three export sizes.
 

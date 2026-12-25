@@ -13,10 +13,12 @@ import {
 import { type Summary, compact, derive } from './report'
 import { type ModalName, YearSelect } from './Landing'
 import { readFiles } from './read'
+import type { Card } from './links'
 import './import.css'
 
 type Props = {
   name: ModalName
+  opponent: Card | null
   year: number
   change: (v: number) => void
   close: () => void
@@ -157,7 +159,7 @@ function CopyIcon() {
 function pathForDevice() {
   return /Windows/i.test(navigator.userAgent) ? '%USERPROFILE%\\.codex\\sessions' : '~/.codex/sessions'
 }
-export function ImportPanel({ name, year, change, open, close, play, files }: Props) {
+export function ImportPanel({ name, year, change, open, close, play, files, opponent }: Props) {
   const [method, setMethod] = useState<'folder' | 'skill'>('folder')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState('')
@@ -272,7 +274,7 @@ export function ImportPanel({ name, year, change, open, close, play, files }: Pr
           <h3>Using the skill</h3>
           <p>
             The exporter reads local sessions and writes a summary file on your computer. Codex sees the
-            summary when it previews your totals. The optional agents get numerical stats only. Keep your
+            summary when it previews your totals. The optional agents see aggregate stats only. Keep your
             original files private.
           </p>
           <h3>When you share</h3>
@@ -306,32 +308,83 @@ export function ImportPanel({ name, year, change, open, close, play, files }: Pr
     body = (
       <>
         <div className="eyebrow micro">{r.year} · Local preview</div>
-        <h2 tabIndex={-1}>Your year is ready.</h2>
+        <h2 tabIndex={-1}>{opponent ? 'Head to head' : 'Your year is ready.'}</h2>
         <p>Your stats stay in this browser until you share a card.</p>
-        <div className="statGrid">
-          {[
-            [r.prompts, 'Prompts'],
-            [r.sessions, 'Sessions'],
-            [r.projects, 'Folders'],
-            [d.activeDays, 'Active days'],
-            [d.streak, 'Day streak'],
-            [r.agents, 'Agent calls'],
-            [r.tools, 'Tool calls'],
-            [r.tokens, 'Tokens'],
-            [d.peakHour, 'Peak hour'],
-          ].map(([n, label]) => (
-            <div key={label} title={typeof n === 'number' ? n.toLocaleString('en-US') : 'Unavailable'}>
-              <b>
-                {typeof n === 'number'
-                  ? label === 'Peak hour'
-                    ? (n % 12 || 12) + (n < 12 ? 'am' : 'pm')
-                    : compact(n)
-                  : '—'}
-              </b>
-              <span>{label}</span>
-            </div>
-          ))}
-        </div>
+        {opponent ? (
+          <table className="compare">
+            <thead>
+              <tr>
+                <th></th>
+                <th>You · {r.year}</th>
+                <th>
+                  {opponent.demo ? 'Demo' : 'Shared'} · {opponent.year}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Persona</th>
+                <td>{d.persona}</td>
+                <td>{opponent.persona}</td>
+              </tr>
+              {(
+                [
+                  ['Prompts', r.prompts, opponent.prompts],
+                  ['Sessions', r.sessions, opponent.sessions],
+                  ['Active days', d.activeDays, opponent.activeDays],
+                  ['Best streak', d.streak, opponent.streak],
+                  ['Agent calls', r.agents, opponent.agents],
+                  ['Tool calls', r.tools, opponent.tools],
+                  ['Tokens', r.tokens, opponent.tokens],
+                ] as const
+              ).map(([key, ours, theirs]) => (
+                <tr key={key}>
+                  <th scope="row">{key}</th>
+                  {[ours, theirs].map((n, index) => (
+                    <td
+                      key={index}
+                      className={
+                        theirs !== null &&
+                        ours !== null &&
+                        n !== (index === 0 ? theirs : ours) &&
+                        n === Math.max(ours, theirs)
+                          ? 'high'
+                          : ''
+                      }
+                    >
+                      {n === null ? '—' : n > 999999 ? compact(n) : n.toLocaleString('en-US')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="statGrid">
+            {[
+              [r.prompts, 'Prompts'],
+              [r.sessions, 'Sessions'],
+              [r.projects, 'Folders'],
+              [d.activeDays, 'Active days'],
+              [d.streak, 'Day streak'],
+              [r.agents, 'Agent calls'],
+              [r.tools, 'Tool calls'],
+              [r.tokens, 'Tokens'],
+              [d.peakHour, 'Peak hour'],
+            ].map(([n, label]) => (
+              <div key={label} title={typeof n === 'number' ? n.toLocaleString('en-US') : 'Unavailable'}>
+                <b>
+                  {typeof n === 'number'
+                    ? label === 'Peak hour'
+                      ? (n % 12 || 12) + (n < 12 ? 'am' : 'pm')
+                      : compact(n)
+                    : '—'}
+                </b>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {skipped > 0 && (
           <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
         )}
@@ -357,7 +410,13 @@ export function ImportPanel({ name, year, change, open, close, play, files }: Pr
             }}
           />
         </div>
-        <p>Your Codex history lives on your computer. Pick how you’d like to read it.</p>
+        <p>
+          {opponent
+            ? 'Choose your local data to compare with the shared ' +
+              opponent.year +
+              ' card. Your results stay private.'
+            : 'Your Codex history lives on your computer. Pick how you’d like to read it.'}
+        </p>
         <div className="tabs">
           {(['folder', 'skill'] as const).map((t) => (
             <button
@@ -382,11 +441,13 @@ export function ImportPanel({ name, year, change, open, close, play, files }: Pr
               <Copy value={pathForDevice()} />
             </div>
             <p className="small">
-              {/Windows/i.test(navigator.userAgent)
-                ? 'Paste this path in the folder picker’s address bar.'
-                : /Macintosh/i.test(navigator.userAgent)
-                  ? 'In the folder picker, press ⇧⌘G and paste this path.'
-                  : 'On Linux, press Ctrl+H to show hidden folders.'}{' '}
+              {/iPhone|Android|iPad/i.test(navigator.userAgent)
+                ? 'On a phone, import the summary JSON from the desktop skill instead.'
+                : /Windows/i.test(navigator.userAgent)
+                  ? 'Paste this path in the folder picker’s address bar.'
+                  : /Macintosh/i.test(navigator.userAgent)
+                    ? 'In the folder picker, press ⇧⌘G and paste this path.'
+                    : 'On Linux, press Ctrl+H to show hidden folders.'}{' '}
               If your browser says “Upload,” the files still stay here.
             </p>
             <button className="primary fill" onClick={() => folder.current?.click()}>
