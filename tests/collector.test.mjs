@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createCollector, MAX_ROLLOUT_LINE_BYTES } from "../src/aggregate.mjs";
+import { normalizeModelName } from "../src/models.mjs";
+
+const year = 2026;
+const morning = new Date(year, 3, 7, 9, 0).toISOString();
+const afternoon = new Date(year, 3, 7, 15, 0).toISOString();
+const previousYear = new Date(year - 1, 11, 31, 23, 59).toISOString();
+const thisYear = new Date(year, 0, 1, 0, 1).toISOString();
+const privateText = "SYNTHETIC_PRIVATE_SENTINEL";
+const program = fileURLToPath(new URL("../public/wrap.mjs", import.meta.url));
+
+function entry(type, payload, timestamp = morning) {
+  return { timestamp, type, payload };
+}
+
+function event(type, payload = {}, time) {
+  return entry("event_msg", { type, ...payload }, time);
+}
+
+function meta(id, payload, time) {
+  return entry("session_meta", { id, ...payload }, time);
+}
+
+function snapshot(total, last, time) {
+  return event("token_count", {
+    info: {
+      total_token_usage: { total_tokens: total },
+      last_token_usage: { total_tokens: last },
+    },
+  }, time);
+}
+
+function read(collector, records) {
+  const file = collector.startFile();
+  for (const record of records) {
+    const jsonl = typeof record === "string" ? record : JSON.stringify(record);
+    file.line(jsonl);
+  }
+  file.finish();
+  file.finish();
+}
+
+test("deduplicates archive copies, user events, tools, and mirrored token totals", () => {
+  const collector = createCollector(year);
+  const common = [
+    meta(privateText, {
+      cwd: `/private/${privateText}`,
+      git: { repository_url: `https://example.invalid/${privateText}` },
+    }),
+    event("task_started", { turn_id: "one" }),
+    event("user_message", { message_id: "prompt", message: privateText }),
+    event("user_message", { message_id: "prompt", message: privateText }),
+    event("item_completed", { turn_id: "one", item: { type: "UserMessage", id: "prompt" } }),
+    entry("response_item", { type: "message", role: "user", content: [{ text: privateText }] }),
+    entry("turn_context", { turn_id: "one", cwd: `/private/${privateText}`, model: "gpt-6.2-sol" }),
+    entry("response_item", { type: "function_call", call_id: "tool", name: "spawn_agent", arguments: privateText }),
+    event("collab_agent_spawn_begin", { call_id: "tool", prompt: privateText }),
+    event("collab_agent_spawn_end", { call_id: "tool", new_thread_id: privateText }),
+    event("item_completed", { item: { id: "tool", type: "CollabAgentToolCall", tool: "spawn_agent" } }),
+    event("item_completed", { item: { id: "exec", type: "CommandExecution", command: [privateText] } }),
+    entry("response_item", { type: "function_call_output", call_id: "tool", output: privateText }),
+    snapshot(30, 30),
+    snapshot(30, 30),
+    entry("token_usage_record", {
+      response_id: "response",
+      usage: { input_tokens: 20, cached_input_tokens: 19, output_tokens: 10 },
+    }),
+    entry("token_usage_record", { response_id: "response", usage: { total_tokens: 30 } }),
+  ];
+  const complete = [
+    ...common,
+    event("task_started", { turn_id: "two" }, afternoon),
+    entry("turn_context", { turn_id: "two", model: `gpt-6.2-sol-${privateText}` }, afternoon),
+    event("user_message", { message: privateText }, afternoon),
+    event("user_message", { message: privateText }, afternoon),
+    `{"truncated":"${privateText}`,
+  ];
+  read(collector, common);
+  read(collector, complete);
+  read(collector, common);
+  const report = collector.result();
+  const hours = Array(24).fill(0);
+  hours[9] = 1;
+  hours[15] = 2;
+  assert.deepEqual(report, {
+    version: 1, year, sessions: 1, prompts: 3, projects: 1, tools: 2, agents: 1, tokens: 30,
+    days: { "2026-04-07": 3 }, hours, models: { Other: 2, "gpt-6.2-sol": 1 },
+  });
+  assert.ok(!JSON.stringify(report).includes(privateText));
+  assert.equal(normalizeModelName("__proto__"), "Other");
+  assert.equal(normalizeModelName("gpt-5.3-codex-spark"), "gpt-5.3-codex-spark");
+});
+
+test("uses local year boundaries and counts only deltas in resumed rollouts", () => {
+  const collector = createCollector(year);
+  read(collector, [
+    meta("resumed", { cwd: "C:\\private\\project" }, previousYear),
+    event("user_message", {}, previousYear),
+    snapshot(1000, 1000, previousYear),
+    event("exec_command_begin", { call_id: "over-midnight" }, previousYear),
+    event("exec_command_end", { call_id: "over-midnight" }, thisYear),
+    event("user_message", {}, thisYear),
+    snapshot(1030, 30, thisYear),
+    snapshot(1030, 30, thisYear),
+    snapshot(1060, 30, thisYear),
+  ]);
+  read(collector, [
+    meta("another", { cwd: "c:/PRIVATE/project/" }, thisYear),
+    event("item_completed", { item: { type: "UserMessage", id: "user" } }, thisYear),
+    entry("response_item", { type: "message", role: "user" }, thisYear),
+  ]);
+  const report = collector.result();
+  assert.equal(report.sessions, 2);
+  assert.equal(report.projects, 1);
+  assert.equal(report.tools, 0);
+  assert.equal(report.tokens, 60);
+  assert.equal(report.prompts, 2);
+  assert.deepEqual(report.days, { "2026-01-01": 2 });
+  assert.equal(report.hours[0], 2);
+});
+
+test("counts agent tools and tokens while keeping agent messages out of user activity", () => {
+  const collector = createCollector(year);
+  read(collector, [
+    meta("agent", { source: { subagent: { thread_spawn: {} } }, cwd: "/agent/private" }),
+    event("user_message", { message: privateText }),
+    event("item_completed", { item: { id: "call", type: "CollabAgentToolCall", tool: "spawn_agent" } }),
+    entry("token_usage_record", { thread_id: "other", response_id: "fork", usage: { total_tokens: 100 } }),
+    entry("token_usage_record", { thread_id: "agent", response_id: "own", usage: { total_tokens: 0 } }),
+  ]);
+  const report = collector.result();
+  assert.equal(report.sessions, 0);
+  assert.equal(report.prompts, 0);
+  assert.equal(report.projects, 0);
+  assert.equal(report.tools, 1);
+  assert.equal(report.agents, 1);
+  assert.equal(report.tokens, 0);
+  assert.equal(createCollector(year).result().tokens, null);
+});
+
+test("falls back to legacy response prompts without counting injected context", () => {
+  const collector = createCollector(year);
+  read(collector, [
+    meta("legacy"),
+    entry("response_item", {
+      type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>" }],
+    }),
+    entry("response_item", { type: "message", role: "user", content: [{ type: "input_image" }] }),
+    entry("turn_context", { model: "gpt-5.4-mini" }),
+    event("token_count", { info: { total_token_usage: { total_tokens: -2 } } }),
+    event("user_message", {}, "malformed"),
+  ]);
+  const report = collector.result();
+  assert.equal(report.prompts, 1);
+  assert.equal(report.tokens, null);
+  assert.deepEqual(report.models, { "gpt-5.4-mini": 1 });
+});
+
+test("handles mixed rollout formats, internal work, and confirmed agent launches", () => {
+  const collector = createCollector(year);
+  read(collector, [
+    meta("mixed"),
+    event("task_started", { turn_id: "old" }),
+    event("user_message", { message: privateText }),
+    event("item_completed", { turn_id: "old", item: { type: "UserMessage", id: "first" } }),
+    snapshot(100, 100),
+    snapshot(150, 50),
+    entry("token_usage_record", { response_id: "mirror", turn_id: "old", usage: { total_tokens: 50 } }),
+    entry("token_usage_record", { response_id: "compaction", turn_id: "old", usage: { total_tokens: 25 } }),
+    event("task_complete", { turn_id: "old" }),
+    event("task_started", { turn_id: "new" }, afternoon),
+    event("item_completed", { turn_id: "new", item: { type: "UserMessage", id: "second" } }, afternoon),
+    entry("response_item", { type: "function_call", name: "spawn_agent", call_id: "failed" }),
+    event("item_completed", {
+      item: { id: "failed", type: "CollabAgentToolCall", tool: "spawn_agent", status: "failed" },
+    }),
+    event("item_completed", {
+      item: { id: "started", type: "SubAgentActivity", kind: "started", agent_thread_id: "child" },
+    }),
+  ]);
+  read(collector, [
+    meta("internal", { source: { internal: "memory_consolidation" }, thread_source: "memory_consolidation" }),
+    event("user_message", { message: privateText }),
+  ]);
+  const report = collector.result();
+  assert.equal(report.sessions, 1);
+  assert.equal(report.prompts, 2);
+  assert.equal(report.tools, 2);
+  assert.equal(report.agents, 1);
+  assert.equal(report.tokens, 175);
+});
+
+test("omits the copied ancestor prefix after a fork and preserves the token baseline", () => {
+  const collector = createCollector(year);
+  const parent = [
+    event("user_message", { message: privateText }),
+    entry("response_item", { type: "function_call", call_id: "once", name: "shell" }),
+    snapshot(100, 100),
+  ];
+  read(collector, [meta("parent"), ...parent]);
+  read(collector, [
+    meta("child", {}, afternoon),
+    meta("parent", { timestamp: morning }, afternoon),
+    ...parent.map((row) => ({ ...row, timestamp: afternoon })),
+    event("thread_settings_applied", { thread_id: "child" }, afternoon),
+    event("user_message", {}, afternoon),
+    snapshot(150, 50, afternoon),
+  ]);
+  const report = collector.result();
+  assert.equal(report.sessions, 2);
+  assert.equal(report.prompts, 2);
+  assert.equal(report.tools, 1);
+  assert.equal(report.tokens, 150);
+});
+
+async function sandbox(t) {
+  const path = await mkdtemp(join(tmpdir(), "codex-wrapped-test-"));
+  t.after(() => rm(path, { recursive: true, force: true }));
+  return path;
+}
+
+function run(home, ...args) {
+  return spawnSync(process.execPath, [program, ...args], {
+    cwd: home,
+    env: { ...process.env, CODEX_HOME: home, TZ: "America/Los_Angeles" },
+    encoding: "utf8",
+  });
+}
+
+test("the standalone CLI scans nested and archived logs and emits only the aggregate", async (t) => {
+  const home = await sandbox(t);
+  const sessions = join(home, "sessions", "2026", "01", "01");
+  const archive = join(home, "archived_sessions");
+  await mkdir(sessions, { recursive: true });
+  await mkdir(archive);
+  const timestamp = "2027-01-01T07:45:00.000Z";
+  const lines = [
+    meta(privateText, { cwd: `/work/${privateText}` }, timestamp),
+    event("user_message", { message: privateText }, timestamp),
+  ].map(JSON.stringify).join("\r\n");
+  await writeFile(join(sessions, "test.jsonl"), `\uFEFF${lines}\r\n${"x".repeat(MAX_ROLLOUT_LINE_BYTES + 1)}\r\n{`);
+  await writeFile(join(archive, "test-copy.jsonl"), lines);
+  await writeFile(join(archive, "invalid.jsonl.zst"), "synthetic");
+  await writeFile(join(home, "auth.json"), privateText);
+  if (process.platform !== "win32") {
+    const external = await sandbox(t);
+    await writeFile(join(external, "outside.jsonl"), JSON.stringify(meta("elsewhere", {}, timestamp)));
+    await symlink(external, join(sessions, "linked"));
+    await symlink(join(external, "outside.jsonl"), join(sessions, "linked.jsonl"));
+  }
+  const command = run(home, "--year", "2026", "--out", "codex-wrapped-2026.json");
+  assert.equal(command.status, 0, command.stderr);
+  assert.equal(command.stdout, "");
+  assert.match(command.stderr, /2 malformed or oversized lines/);
+  assert.match(command.stderr, /1 unreadable location/);
+  const reportPath = join(home, "codex-wrapped-2026.json");
+  const reportText = await readFile(reportPath, "utf8");
+  const report = JSON.parse(reportText);
+  assert.equal(report.sessions, 1);
+  assert.equal(report.prompts, 1);
+  assert.deepEqual(report.days, { "2026-12-31": 1 });
+  assert.equal(report.hours[23], 1);
+  for (const text of [reportText, command.stdout, command.stderr]) {
+    assert.ok(!text.includes(privateText));
+    assert.ok(!text.includes(home));
+  }
+  if (process.platform !== "win32") assert.equal((await stat(reportPath)).mode & 0o077, 0);
+  const overwrite = run(home, "--year", "2026", "--out", "codex-wrapped-2026.json");
+  assert.equal(overwrite.status, 1);
+  assert.match(overwrite.stderr, /already exists/);
+  assert.equal(await readFile(reportPath, "utf8"), reportText);
+
+  const inside = run(home, "--year", "2026", "--out", join("sessions", "report.json"));
+  assert.equal(inside.status, 1);
+  assert.match(inside.stderr, /outside the Codex session directories/);
+});
+
+test("the CLI reads Zstandard-compressed rollouts", async (t) => {
+  const home = await sandbox(t);
+  const archive = join(home, "archived_sessions");
+  await mkdir(archive);
+  // A synthetic session_meta, user_message, and 100-token snapshot compressed with Node 22's zlib.
+  const compressed = "KLUv/WCZAAUGAPLLJyNAi5sD+EbWhKnRUhiQCrP6Dw9tNOvC44eUiR9Cze+MYcuaFzHGmKnQc8QgrWFDhuc8vV8EGfb2Afv69HU05nUMWo4c7Fi/bdhDjDdQi7IW1WBqDSQoCAeMQFmqYC0KjcQDgpFEhHl6s8wLPQ4y1zfOJ/qmQYikPU9vvY496DAvX7+PpJ++kJkAmZqpDMViJCIgEQKLXFz/uNa8zulPAgoAOBJGT9yfKVAoCAnxUtt6dTJ3GUyWLGGCeGbNKA==";
+  await writeFile(join(archive, "compressed.jsonl.zst"), Buffer.from(compressed, "base64"));
+  const command = run(home, "--year", "2026");
+  assert.equal(command.status, 0, command.stderr);
+  assert.ok(!command.stdout.includes(privateText));
+  const report = JSON.parse(command.stdout);
+  assert.equal(report.sessions, 1);
+  assert.equal(report.prompts, 1);
+  assert.equal(report.tokens, 100);
+});
+
+test("the CLI handles help, invalid options, and missing session directories", async (t) => {
+  const home = await sandbox(t);
+  const help = run(home, "--help");
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /Usage/);
+  const invalid = run(home, "--year", privateText);
+  assert.equal(invalid.status, 1);
+  assert.ok(!invalid.stderr.includes(privateText));
+  const empty = run(home, "--year", "2026");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /No readable/);
+  assert.equal(empty.stdout, "");
+});

@@ -1,0 +1,37 @@
+# Local Codex Wrapped collector
+
+Download `wrap.mjs` from the Codex Wrapped site. Run it with Node.js 20 or later on macOS, Linux, or Windows.
+
+```sh
+node wrap.mjs --year 2026 --out codex-wrapped-2026.json
+```
+
+The collector uses the current calendar year by default. Set `CODEX_HOME` in your environment if your Codex installation stores its history outside `~/.codex`. The collector looks for plain `.jsonl` and Zstandard-compressed `.jsonl.zst` logs inside `sessions` and `archived_sessions`. It skips symbolic links and unreadable files.
+
+`--out` writes a new file and refuses to replace an existing one. Omit it to print JSON to stdout. Progress goes to stderr. If the collector finds zero prompts, choose a year with user activity when creating a Wrapped report. Run `node wrap.mjs --help` for the command options.
+
+## What the report contains
+
+- **Sessions** counts distinct user threads with a recorded start or activity in the year, including threads resumed from earlier years. Copies with the same thread ID are reconciled using the most complete readable rollout.
+- **Prompts** counts user messages. The collector recognizes both legacy events and newer completed user message items. It falls back to stored user-role messages when available.
+- **Projects** counts distinct working directories associated with those threads. Several directories from the same repository can count separately.
+- **Tools** counts observed tool invocations, combining call and lifecycle records that share a call ID. **Agents** counts recorded launches, with spawn invocations as a fallback when the rollout lacks a completion record.
+- **Tokens** totals observed input and output usage, including cached input. The collector reconciles per-response usage with changes in older cumulative snapshots. Missing records, counter resets, and changes to log formats can affect the estimate. A report with no observed token counts uses `null`.
+- **Days, hours, and models** count prompts. Daily and hourly buckets use your machine’s local time zone. Model labels come from a fixed list of public OpenAI names, with `Other` for custom or unknown models.
+
+Internal and subagent threads can contribute tools and tokens. Session, prompt, and project counts describe user threads. Rollout references are not followed, and the collector excludes copied history when it can identify the originating thread.
+
+## Privacy
+
+The collector reads local logs and computes the report on your machine. It makes no network calls. The report contains aggregate counts and public model labels. Prompts, commands, credentials, URLs, thread IDs, paths, and project names stay out of the output. Working directories and record IDs are used in memory to deduplicate counts. The collector does not open the directories named inside logs or read Codex account and configuration files.
+
+## Development
+
+```sh
+node scripts/build-cli.mjs
+node --test tests/collector.test.mjs
+```
+
+The CLI bundle includes the Zstandard decoder. The browser and CLI share the report builder in `src/aggregate.mjs`. For each file, call `startFile()`, pass complete JSONL lines to `line()`, then call `finish()`. After the last file, call `result()` to get the version 1 summary.
+
+Codex’s rollout storage and types are documented in the [rollout recorder](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs), the [persisted history schema](https://github.com/openai/codex/blob/main/codex-rs/history/src/lib.rs), the [event retention policy](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/policy.rs), and the [session protocol](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs).

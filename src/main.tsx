@@ -1,0 +1,171 @@
+import { useEffect, useState, useRef, useLayoutEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import './base.css'
+import { Landing, currentYear, type ModalName } from './Landing'
+import { ImportPanel } from './Import'
+import { Story } from './Story'
+import { Share } from './Share'
+import { demo, derive, type Summary } from './report'
+import { decodeCard, type Card } from './links'
+type Recap = { data: Summary; demo: boolean }
+function cardFor({ data, demo }: Recap): Card {
+  const { year, prompts, sessions, tokens, agents, tools } = data
+  const { streak, activeDays, persona } = derive(data)
+  return {
+    year,
+    prompts,
+    sessions,
+    tokens,
+    agents,
+    tools,
+    streak,
+    activeDays,
+    persona,
+    color: 0,
+    style: 0,
+    format: 0,
+    demo,
+  }
+}
+function App() {
+  const [year, change] = useState(currentYear)
+  const [modal, setModal] = useState<ModalName>(null)
+  const [recap, setRecap] = useState<Recap | null>(null)
+  const [card, setCard] = useState<Card | null>(() => decodeCard(location.hash))
+  const [files, setFiles] = useState<File[] | null>(null)
+  const [drag, setDrag] = useState(false)
+  const [invalid, setInvalid] = useState(() => location.hash.startsWith('#card=') && !card)
+  const opener = useRef<HTMLElement | null>(null)
+  const previousView = useRef('home')
+  const view = modal ?? (card ? 'card' : recap ? 'story' : 'home')
+  useLayoutEffect(() => {
+    const prev = previousView.current
+    previousView.current = view
+    if (view === prev) return
+    if (view === 'home' && prev !== 'home') {
+      const target = opener.current?.isConnected
+        ? opener.current
+        : document.querySelector<HTMLElement>(
+            prev === 'story' && opener.current?.classList.contains('secondary')
+              ? '.ctas .secondary'
+              : '.ctas .primary',
+          )
+      target?.focus({ preventScroll: true })
+    } else if (!modal) document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
+  }, [view, modal])
+  function rememberOpener() {
+    if (
+      view === 'home' &&
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+    )
+      opener.current = document.activeElement
+  }
+  function clearHash() {
+    if (location.hash) history.replaceState(null, '', location.pathname)
+    setInvalid(false)
+  }
+  function open(n: ModalName) {
+    if (n) rememberOpener()
+    setDrag(false)
+    setFiles(null)
+    setModal(n)
+  }
+  function home() {
+    clearHash()
+    setCard(null)
+    setRecap(null)
+    open(null)
+    window.scrollTo(0, 0)
+  }
+  function create() {
+    home()
+    open('start')
+  }
+  function play(data?: Summary) {
+    rememberOpener()
+    open(null)
+    clearHash()
+    setRecap({ data: data ?? demo(year), demo: !data })
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    const onHash = () => {
+      const c = decodeCard(location.hash)
+      setInvalid(!c && location.hash.startsWith('#card='))
+      setCard(c)
+      setRecap(null)
+      open(null)
+    }
+    const drop = (e: DragEvent) => {
+      e.preventDefault()
+      setDrag(false)
+      if (!e.dataTransfer?.files.length || recap || card) return
+      setModal('start')
+      setFiles(Array.from(e.dataTransfer.files))
+    }
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault()
+        setDrag(true)
+      }
+    }
+    const leave = (e: DragEvent) => {
+      if (e.relatedTarget === null) setDrag(false)
+    }
+    window.addEventListener('hashchange', onHash)
+    window.addEventListener('drop', drop)
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    return () => {
+      window.removeEventListener('drop', drop)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('hashchange', onHash)
+    }
+  }, [recap, card])
+  if (card)
+    return (
+      <Share
+        key={location.hash}
+        initial={card}
+        visitor={!recap}
+        home={home}
+        replay={() => {
+          setCard(null)
+          window.scrollTo(0, 0)
+        }}
+        create={create}
+      />
+    )
+  if (recap)
+    return (
+      <Story s={recap.data} isDemo={recap.demo} close={home} share={() => setCard(cardFor(recap))} />
+    )
+  return (
+    <>
+      {invalid && (
+        <div role="alert" className="warning">
+          This card link is incomplete.{' '}
+          <button className="textbtn" onClick={clearHash}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      <Landing year={year} change={change} open={open} play={() => play()} />
+      {modal && (
+        <ImportPanel
+          name={modal}
+          year={year}
+          change={change}
+          close={() => open(null)}
+          open={open}
+          play={play}
+          files={files}
+        />
+      )}
+      {drag && !modal && <div className="dropOverlay heavy">Drop your Wrapped JSON</div>}
+    </>
+  )
+}
+createRoot(document.querySelector('#root')!).render(<App />)

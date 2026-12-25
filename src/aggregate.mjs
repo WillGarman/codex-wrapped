@@ -1,0 +1,458 @@
+import { normalizeModelName } from './models.mjs'
+
+export const MAX_ROLLOUT_LINE_BYTES = 16 * 1024 * 1024
+
+const responseCalls = new Set([
+  'apply_patch_call',
+  'code_interpreter_call',
+  'computer_call',
+  'custom_tool_call',
+  'file_search_call',
+  'function_call',
+  'image_generation_call',
+  'local_shell_call',
+  'mcp_call',
+  'tool_search_call',
+  'web_search_call',
+])
+const toolEvents = new Set([
+  'collab_agent_spawn_begin',
+  'collab_agent_spawn_end',
+  'dynamic_tool_call_request',
+  'dynamic_tool_call_response',
+  'exec_command_begin',
+  'exec_command_end',
+  'mcp_tool_call_begin',
+  'mcp_tool_call_end',
+  'patch_apply_begin',
+  'patch_apply_end',
+  'web_search_begin',
+  'web_search_end',
+  'image_generation_end',
+  'view_image_tool_call',
+])
+const toolItems = new Set([
+  'CollabAgentToolCall',
+  'CommandExecution',
+  'DynamicToolCall',
+  'FileChange',
+  'ImageGeneration',
+  'ImageView',
+  'McpToolCall',
+  'WebSearch',
+])
+const rolloutTypes = new Set([
+  'event_msg',
+  'response_item',
+  'session_meta',
+  'token_usage_record',
+  'turn_context',
+])
+
+function timestamp(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  ) {
+    return NaN
+  }
+  return Date.parse(value)
+}
+
+function identity(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined
+}
+
+function workspace(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 8192) return undefined
+  const path = /^[a-z]:[\\/]|^\\\\/i.test(value) ? value.replaceAll('\\', '/').toLowerCase() : value
+  return path.replace(/\/+$/, '') || '/'
+}
+
+function count(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+function add(left, right) {
+  return Math.min(left + right, Number.MAX_SAFE_INTEGER)
+}
+
+function tokens(usage) {
+  const total = count(usage?.total_tokens)
+  if (total !== undefined) return total
+  const input = count(usage?.input_tokens)
+  const output = count(usage?.output_tokens)
+  return input !== undefined && output !== undefined ? add(input, output) : undefined
+}
+
+function sortedRecord(entries) {
+  return Object.fromEntries(
+    [...entries].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+  )
+}
+
+function tokenTotal(legacy, responses) {
+  const remaining = new Map()
+  let oldTotal = 0
+  let newTotal = 0
+  let shared = 0
+  for (const amount of legacy) {
+    oldTotal = add(oldTotal, amount)
+    if (amount > 0) remaining.set(amount, (remaining.get(amount) ?? 0) + 1)
+  }
+  for (const amount of responses) {
+    newTotal = add(newTotal, amount)
+    const matches = remaining.get(amount)
+    if (!matches) continue
+    remaining.set(amount, matches - 1)
+    shared = add(shared, amount)
+  }
+  // Matching response amounts are mirrored records. Without a match, a skipped legacy
+  // snapshot may span several responses, so use the larger observed subtotal.
+  return shared > 0 ? add(oldTotal - shared, newTotal) : Math.max(oldTotal, newTotal)
+}
+
+function summarizeFile(year, include) {
+  const yearStart = new Date(year, 0, 1).getTime()
+  const yearEnd = new Date(year + 1, 0, 1).getTime()
+  const turns = new Map()
+  const userPrompts = new Map()
+  const completedPrompts = new Map()
+  const responsePrompts = new Map()
+  const calls = new Map()
+  const responseUsage = new Set()
+  const usageByTurn = new Map()
+  const workspaces = new Set()
+  let sessionId
+  let sessionTime = NaN
+  let sessionWorkspace
+  let backgroundSession = false
+  let hasMetadata = false
+  let copiedHistory = false
+  let active = false
+  let recognized = 0
+  let latestTime = -Infinity
+  let previousLegacyUsage
+  let lastModel = 'Other'
+  let turn
+
+  function getTurn(id) {
+    if (!id) return (turn ??= {})
+    if (!turns.has(id)) turns.set(id, {})
+    return turns.get(id)
+  }
+
+  function recordPrompt(target, id, time, turnId) {
+    if (!Number.isFinite(time)) return
+    const key = id ?? Symbol()
+    if (target.has(key) && target.get(key).time <= time) return
+    target.set(key, {
+      time,
+      context: getTurn(turnId),
+      fallbackModel: lastModel,
+    })
+  }
+
+  function recordCall(id, spawn, time, outcome) {
+    if (!Number.isFinite(time)) return
+    const key = id ?? Symbol()
+    const previous = calls.get(key)
+    if (previous) {
+      previous.spawn ||= spawn
+      previous.time = Math.min(previous.time, time)
+      if (outcome !== undefined) previous.outcome = outcome
+      return
+    }
+    if (time >= yearEnd) return
+    calls.set(key, { spawn, time, outcome })
+  }
+
+  function recordUsage(source, context, amount) {
+    if (!usageByTurn.has(context)) usageByTurn.set(context, { legacy: [], responses: [] })
+    usageByTurn.get(context)[source].push(amount)
+    active = true
+  }
+
+  function recordLegacyUsage(info, inYear, turnId) {
+    const snapshot = tokens(info?.total_token_usage)
+    if (snapshot === undefined) return
+    const last = tokens(info?.last_token_usage)
+    let delta = 0
+    if (previousLegacyUsage !== undefined && snapshot > previousLegacyUsage) {
+      delta = snapshot - previousLegacyUsage
+    } else if (previousLegacyUsage === undefined) {
+      delta = isInYear(sessionTime) ? snapshot : Math.min(last ?? 0, snapshot)
+    } else if (snapshot < previousLegacyUsage) {
+      delta = Math.min(last ?? 0, snapshot)
+    }
+    previousLegacyUsage = snapshot
+    if (inYear) recordUsage('legacy', getTurn(turnId), delta)
+  }
+
+  function isInYear(time) {
+    return time >= yearStart && time < yearEnd
+  }
+
+  function line(input) {
+    if (typeof input !== 'string' || input.length > MAX_ROLLOUT_LINE_BYTES) return false
+    const content = input.trim()
+    if (!content) return true
+    let row
+    try {
+      row = JSON.parse(content)
+    } catch {
+      return false
+    }
+    if (!rolloutTypes.has(row?.type) || !row.payload || typeof row.payload !== 'object') return true
+    const payload = row.payload
+    const time = timestamp(row.timestamp)
+    recognized += 1
+    if (Number.isFinite(time)) latestTime = Math.max(latestTime, time)
+
+    if (row.type === 'session_meta') {
+      const id = identity(payload.id) ?? identity(payload.session_id)
+      if (hasMetadata) {
+        if (recognized === 2 && sessionId && id && id !== sessionId) copiedHistory = true
+        return true
+      }
+      hasMetadata = true
+      sessionId = id
+      const started = timestamp(payload.timestamp)
+      sessionTime = Number.isFinite(started) ? started : time
+      sessionWorkspace = workspace(payload.cwd)
+      backgroundSession =
+        payload.source === 'subagent' ||
+        payload.thread_source === 'memory_consolidation' ||
+        Boolean(
+          payload.source &&
+          typeof payload.source === 'object' &&
+          (Object.hasOwn(payload.source, 'subagent') || Object.hasOwn(payload.source, 'internal')),
+        )
+      lastModel = normalizeModelName(payload.model)
+      active ||= isInYear(sessionTime)
+      return true
+    }
+
+    const owner = identity(payload.thread_id)
+    // A copied prefix can carry an original timestamp or thread ID. Newer copied
+    // rollouts also have an explicit child boundary after the foreign header.
+    if (copiedHistory && owner !== sessionId) {
+      if (row.type === 'event_msg' && payload.type === 'token_count') {
+        previousLegacyUsage = tokens(payload.info?.total_token_usage) ?? previousLegacyUsage
+      }
+      return true
+    }
+    if (copiedHistory && owner === sessionId) copiedHistory = false
+    if (time < sessionTime || (sessionId && owner && owner !== sessionId)) return true
+    const inYear = isInYear(time)
+    const turnId = identity(payload.turn_id)
+
+    if (row.type === 'turn_context') {
+      turn = getTurn(turnId)
+      turn.workspace = workspace(payload.cwd) ?? turn.workspace
+      if (typeof payload.model === 'string') {
+        lastModel = normalizeModelName(payload.model)
+        turn.model = lastModel
+      }
+      return true
+    }
+
+    if (row.type === 'token_usage_record') {
+      const context = getTurn(turnId)
+      if (context.model === undefined && typeof payload.model === 'string') {
+        context.model = normalizeModelName(payload.model)
+      }
+      const amount = tokens(payload.usage)
+      const id = identity(payload.response_id)
+      if (inYear && amount !== undefined && (!id || !responseUsage.has(id))) {
+        if (id) responseUsage.add(id)
+        recordUsage('responses', context, amount)
+      }
+      return true
+    }
+
+    if (row.type === 'response_item') {
+      if (payload.type === 'message' && payload.role === 'user') {
+        // Legacy logs can store prompts as bare response items. Recent versions emit user events.
+        const firstText = payload.content?.[0]?.text
+        if (
+          typeof firstText !== 'string' ||
+          !/^\s*<(?:environment_context|user_instructions|permissions)\b/.test(firstText)
+        ) {
+          recordPrompt(responsePrompts, identity(payload.id), time, turnId)
+        }
+      }
+      if (responseCalls.has(payload.type)) {
+        const id = identity(payload.call_id) ?? identity(payload.id)
+        recordCall(id, payload.name === 'spawn_agent', time)
+      }
+      return true
+    }
+
+    if (payload.type === 'task_started' || payload.type === 'turn_started') {
+      turn = turnId ? getTurn(turnId) : {}
+    } else if (
+      payload.type === 'task_complete' ||
+      payload.type === 'turn_complete' ||
+      payload.type === 'turn_aborted'
+    ) {
+      turn = undefined
+    } else if (payload.type === 'user_message') {
+      recordPrompt(userPrompts, identity(payload.message_id), time, turnId)
+    } else if (payload.type === 'item_completed' || payload.type === 'item_started') {
+      const item = payload.item
+      if (payload.type === 'item_completed' && item?.type === 'UserMessage') {
+        recordPrompt(completedPrompts, identity(item.id), time, turnId)
+      } else if (item?.type === 'SubAgentActivity' && item.kind === 'started') {
+        recordCall(identity(item.id) ?? identity(item.agent_thread_id), true, time, true)
+      } else if (toolItems.has(item?.type)) {
+        const spawn = item.type === 'CollabAgentToolCall' && item.tool === 'spawn_agent'
+        const outcome =
+          spawn && payload.type === 'item_completed' && item.status !== undefined
+            ? item.status === 'completed'
+            : undefined
+        recordCall(identity(item.id), spawn, time, outcome)
+      }
+    } else if (payload.type === 'token_count') {
+      if (Number.isFinite(time)) recordLegacyUsage(payload.info, inYear, turnId)
+    } else if (payload.type === 'sub_agent_activity' && payload.kind === 'started') {
+      recordCall(identity(payload.event_id) ?? identity(payload.agent_thread_id), true, time, true)
+    } else if (toolEvents.has(payload.type)) {
+      const spawn = payload.type.startsWith('collab_agent_spawn_')
+      const id = identity(payload.call_id)
+      if (id || payload.type.endsWith('_begin') || payload.type.endsWith('_request')) {
+        const outcome =
+          payload.type === 'collab_agent_spawn_end' && Object.hasOwn(payload, 'new_thread_id')
+            ? Boolean(identity(payload.new_thread_id))
+            : undefined
+        recordCall(id, spawn, time, outcome)
+      }
+    }
+    return true
+  }
+
+  let finished = false
+  function finish() {
+    if (finished) return
+    finished = true
+
+    const days = new Map()
+    const models = new Map()
+    const hours = Array(24).fill(0)
+    let prompts = 0
+    let tools = 0
+    let agents = 0
+    for (const call of calls.values()) {
+      if (!isInYear(call.time)) continue
+      tools += 1
+      if (call.spawn && call.outcome !== false) agents += 1
+    }
+    active ||= tools > 0
+    if (!backgroundSession) {
+      const seenTurns = new Set()
+      for (const source of [userPrompts, completedPrompts, responsePrompts]) {
+        const records = [...source.values()].filter(({ context }) => !seenTurns.has(context))
+        for (const { time, context, fallbackModel } of records) {
+          seenTurns.add(context)
+          if (!isInYear(time)) continue
+          const date = new Date(time)
+          const day = [year, date.getMonth() + 1, date.getDate()]
+            .map((part) => String(part).padStart(2, '0'))
+            .join('-')
+          const model = context.model ?? fallbackModel
+          const project = context.workspace ?? sessionWorkspace
+          days.set(day, (days.get(day) ?? 0) + 1)
+          models.set(model, (models.get(model) ?? 0) + 1)
+          hours[date.getHours()] += 1
+          prompts += 1
+          if (project) workspaces.add(project)
+        }
+      }
+      active ||= prompts > 0
+      if (active && workspaces.size === 0 && sessionWorkspace) workspaces.add(sessionWorkspace)
+    }
+    let total = null
+    for (const { legacy, responses } of usageByTurn.values()) {
+      total = add(total ?? 0, tokenTotal(legacy, responses))
+    }
+    include(sessionId, {
+      recognized,
+      latestTime,
+      prompts,
+      days,
+      hours,
+      models,
+      workspaces,
+      tools,
+      agents,
+      tokens: total,
+      session: active && !backgroundSession ? 1 : 0,
+    })
+  }
+
+  return { line, finish }
+}
+
+export function createCollector(year) {
+  if (!Number.isInteger(year) || year < 2000 || year > 9999) {
+    throw new RangeError('Choose a four-digit year from 2000 to 9999.')
+  }
+  const files = new Map()
+
+  function startFile() {
+    return summarizeFile(year, (id, summary) => {
+      if (summary.recognized === 0) return
+      const key = id ?? Symbol()
+      const previous = files.get(key)
+      if (
+        !previous ||
+        summary.recognized > previous.recognized ||
+        (summary.recognized === previous.recognized && summary.latestTime > previous.latestTime)
+      ) {
+        files.set(key, summary)
+      }
+    })
+  }
+
+  function result() {
+    let sessions = 0
+    let prompts = 0
+    let tools = 0
+    let agents = 0
+    let tokens = null
+    const projects = new Set()
+    const days = new Map()
+    const hours = Array(24).fill(0)
+    const models = new Map()
+
+    for (const file of files.values()) {
+      sessions += file.session
+      prompts += file.prompts
+      tools += file.tools
+      agents += file.agents
+      if (file.tokens !== null) tokens = add(tokens ?? 0, file.tokens)
+      for (const project of file.workspaces) projects.add(project)
+      for (const [day, amount] of file.days) days.set(day, (days.get(day) ?? 0) + amount)
+      for (const [model, amount] of file.models) models.set(model, (models.get(model) ?? 0) + amount)
+      file.hours.forEach((amount, hour) => {
+        hours[hour] += amount
+      })
+    }
+
+    return {
+      version: 1,
+      year,
+      sessions,
+      prompts,
+      projects: projects.size,
+      tools,
+      agents,
+      tokens,
+      days: sortedRecord(days),
+      hours,
+      models: sortedRecord(models),
+    }
+  }
+
+  return { startFile, result }
+}

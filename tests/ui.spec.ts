@@ -1,0 +1,287 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test as base, type FileChooser, type Page } from '@playwright/test'
+
+const baseURL = process.env.BASE_URL || 'http://127.0.0.1:5173'
+const origin = new URL(baseURL).origin
+const socketOrigin = origin.replace(/^http/, 'ws')
+const privateMarker = 'SYNTHETIC_PRIVATE_MARKER'
+const today = new Date('2026-12-25T12:00:00Z')
+const currentYear = today.getUTCFullYear()
+
+const test = base.extend<{ localNetwork: void }>({
+  localNetwork: [
+    async ({ context }, use) => {
+      const unexpected: string[] = []
+      await context.route(/^https?:/, async (route) => {
+        const request = route.request()
+        const isRead = ['GET', 'HEAD'].includes(request.method()) && !request.postData()
+        if (
+          new URL(request.url()).origin !== origin ||
+          !isRead ||
+          request.url().includes(privateMarker)
+        ) {
+          unexpected.push(`${request.method()} ${request.url()}`)
+          await route.abort()
+          return
+        }
+        await route.continue()
+      })
+      await context.routeWebSocket('**/*', async (socket) => {
+        if (new URL(socket.url()).origin === socketOrigin) {
+          socket.connectToServer()
+          return
+        }
+        unexpected.push(`WebSocket ${socket.url()}`)
+        await socket.close()
+      })
+      await use()
+      expect(unexpected, 'The recap should only generate local asset reads').toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+test.use({ baseURL, reducedMotion: 'reduce', serviceWorkers: 'block', timezoneId: 'UTC' })
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(today)
+})
+
+const summary = {
+  version: 1,
+  year: 2025,
+  sessions: 3,
+  prompts: 7,
+  projects: 2,
+  tools: 5,
+  agents: 2,
+  tokens: 900,
+  days: { '2025-03-08': 2, '2025-03-09': 5 },
+  hours: Array.from({ length: 24 }, (_, hour) => (hour === 14 ? 7 : 0)),
+  models: { 'gpt-5.4': 7 },
+}
+
+function summaryFile(body: unknown = summary) {
+  return {
+    name: 'codex-wrapped.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(body)),
+  }
+}
+
+async function selectFile(page: Page, button: string, files: Parameters<FileChooser['setFiles']>[0]) {
+  const fileChooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: button, exact: true }).click()
+  await (await fileChooser).setFiles(files)
+}
+
+function row(timestamp: string, type: string, payload: Record<string, unknown>) {
+  return JSON.stringify({ timestamp, type, payload })
+}
+
+async function writeSessionFolder(sessions: string) {
+  const first = `${currentYear}-03-08T12:00:00Z`
+  const second = `${currentYear}-03-09T12:00:00Z`
+  const prior = `${currentYear - 1}-03-08T12:00:00Z`
+  const currentFolder = join(sessions, String(currentYear), '03', '08')
+  const priorFolder = join(sessions, String(currentYear - 1), '03', '08')
+  await Promise.all([mkdir(currentFolder, { recursive: true }), mkdir(priorFolder, { recursive: true })])
+  const unrelated = [
+    row(prior, 'session_meta', { id: 'synthetic-older-session' }),
+    row(prior, 'event_msg', { type: 'user_message', message: privateMarker }),
+  ]
+  await Promise.all([
+    writeFile(
+      join(currentFolder, 'rollout-synthetic.jsonl'),
+      [
+        row(first, 'session_meta', {
+          id: 'synthetic-session',
+          cwd: `/work/${privateMarker}`,
+          model: 'gpt-5.4',
+        }),
+        row(first, 'event_msg', { type: 'user_message', message_id: 'first', message: privateMarker }),
+        row(first, 'response_item', { type: 'function_call', call_id: 'agent', name: 'spawn_agent' }),
+        row(second, 'event_msg', { type: 'user_message', message_id: 'second', message: privateMarker }),
+        row(second, 'token_usage_record', { response_id: 'response', usage: { total_tokens: 120 } }),
+        '{',
+      ].join('\n'),
+    ),
+    writeFile(join(priorFolder, 'rollout-synthetic-prior.jsonl'), unrelated.join('\n')),
+    writeFile(
+      join(sessions, 'history.jsonl'),
+      unrelated.map((line) => line.replace(prior, first)).join('\n'),
+    ),
+  ])
+}
+
+test('imports a sessions directory locally and previews the selected year', async ({ page }) => {
+  const temp = await mkdtemp(join(tmpdir(), 'codex-wrapped-ui-'))
+  try {
+    const sessions = join(temp, 'sessions')
+    await writeSessionFolder(sessions)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Get my Wrapped' }).click()
+    await selectFile(page, 'Choose sessions folder', sessions)
+
+    const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+    await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
+    await expect(dialog.getByText(`${currentYear} · Local preview`)).toBeVisible()
+    const stats = dialog.locator('.statGrid > div')
+    await expect(stats.filter({ has: page.getByText('Prompts', { exact: true }) })).toHaveText(
+      /^2\s*Prompts$/,
+    )
+    await expect(stats.filter({ has: page.getByText('Sessions', { exact: true }) })).toHaveText(
+      /^1\s*Sessions$/,
+    )
+    await expect(stats.filter({ has: page.getByText('Day streak', { exact: true }) })).toHaveText(
+      /^2\s*Day streak$/,
+    )
+    await expect(stats.filter({ has: page.getByText('Agent calls', { exact: true }) })).toHaveText(
+      /^1\s*Agent calls$/,
+    )
+    await expect(stats.filter({ has: page.getByText('Tokens', { exact: true }) })).toHaveText(
+      /^120\s*Tokens$/,
+    )
+    await expect(dialog.getByText(/Some records couldn’t be read/)).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Play my Wrapped' }).click()
+    await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+    await expect(page.getByText('2', { exact: true })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(privateMarker)
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
+test('reports invalid JSON and allows a valid summary to be selected afterward', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+  await dialog.getByRole('button', { name: 'Codex skill' }).click()
+  await selectFile(page, 'Choose summary JSON', summaryFile({ ...summary, version: 2 }))
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Choose a valid Codex Wrapped aggregate JSON report.',
+  )
+
+  await selectFile(page, 'Choose summary JSON', summaryFile())
+  await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
+  await expect(dialog.getByText('2025 · Local preview')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Play my Wrapped' }).click()
+  await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+  await expect(page.getByText('7', { exact: true })).toBeVisible()
+})
+
+test('cancels an in-progress import and can retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeWorker = window.Worker
+    let holdFirstMessage = true
+    window.Worker = class extends NativeWorker {
+      postMessage(message: unknown, options?: StructuredSerializeOptions) {
+        // Leave the first worker idle so the test can exercise cancellation without a timing race.
+        if (holdFirstMessage) {
+          holdFirstMessage = false
+          return
+        }
+        super.postMessage(message, options)
+      }
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+  await selectFile(page, 'Or import a summary JSON', summaryFile())
+  await expect(dialog.getByRole('heading', { name: 'Counting your year' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Get your recap' })).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+
+  await selectFile(page, 'Or import a summary JSON', summaryFile())
+  await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
+})
+
+test('opens the demo, navigates chapters, and closes it with the keyboard', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Watch demo' }).click()
+  await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Play story' })).toBeVisible()
+
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading', { name: 'Days in a row' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Go to Streak' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  )
+  await page.getByRole('button', { name: 'Go to Models' }).click()
+  await expect(page.getByRole('heading', { name: 'Tokens recorded' })).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('heading', { name: 'Agents spawned' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: /Your year.*in Codex/i })).toBeVisible()
+})
+
+test('keeps the landing page, import dialog, and demo controls inside a narrow phone viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 667 })
+  await page.goto('/')
+  const checkPageWidth = () =>
+    expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await checkPageWidth()
+
+  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+  await expect(dialog).toBeInViewport({ ratio: 1 })
+  await checkPageWidth()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Watch demo' }).click()
+  const next = page.getByRole('button', { name: 'Next', exact: true })
+  await expect(next).toBeInViewport({ ratio: 1 })
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'Days in a row' })).toBeVisible()
+  await checkPageWidth()
+  await page.getByRole('button', { name: 'Close story' }).click()
+  await expect(page.getByRole('button', { name: 'Watch demo' })).toBeVisible()
+})
+
+test('exports and opens the shared card without exposing detailed history', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Watch demo' }).click()
+  await page.getByRole('button', { name: 'Make a share card' }).click()
+  await page.getByRole('button', { name: 'Bento' }).click()
+  await page.getByRole('button', { name: 'Bubblegum' }).click()
+  await page.getByRole('button', { name: 'Story', exact: true }).click()
+  const getDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download PNG' }).click()
+  const download = await getDownload
+  expect(download.suggestedFilename()).toBe('codex-wrapped-2026.png')
+  const { readFile } = await import('node:fs/promises')
+  const buffer = await readFile(await download.path())
+  expect(buffer.readUInt32BE(16)).toBe(1080)
+  expect(buffer.readUInt32BE(20)).toBe(1920)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByRole('status')).toHaveText('Link copied')
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  const link = new URL(url)
+  expect(link.origin).toBe(origin)
+  expect(link.search).toBe('')
+  expect(link.hash).toMatch(/^#card=[A-Za-z0-9_-]{1,250}$/)
+  const payload = JSON.parse(Buffer.from(link.hash.split('=')[1], 'base64url').toString('utf8'))
+  expect(payload.every(Number.isSafeInteger)).toBe(true)
+  const visitor = await context.newPage()
+  await visitor.goto(url)
+  await expect(visitor.getByRole('heading', { name: 'A year in Codex.' })).toBeVisible()
+  await expect(visitor.locator('canvas')).toHaveAttribute('height', '1920')
+  await visitor.getByRole('button', { name: 'Get my Wrapped' }).click()
+  await expect(visitor.getByRole('dialog')).toBeVisible()
+})
