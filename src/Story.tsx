@@ -6,6 +6,7 @@ import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
 import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
+import { RuntimeChapter } from './RuntimeChapter'
 import './story.css'
 
 const chapters = [
@@ -15,6 +16,7 @@ const chapters = [
   'Peak hour',
   'Top prompts',
   'Agents',
+  'Runtime',
   'Models',
   'Summary',
 ] as const
@@ -187,7 +189,7 @@ function Page({
   data,
   quiz,
 }: {
-  chapter: Exclude<Chapter, 'Top prompts'>
+  chapter: Exclude<Chapter, 'Top prompts' | 'Runtime'>
   s: Summary
   data: RecapData
   quiz: Quiz
@@ -216,7 +218,7 @@ function Page({
       value: d.streak,
       title: d.streak === 1 ? 'day' : 'days in a row',
       desc: 'Your longest streak in ' + s.year,
-      chart: <Calendar s={s} streak />,
+      chart: <Calendar s={s} streak counter={counter} />,
     },
     'Peak month': {
       value: month,
@@ -307,9 +309,17 @@ function Page({
     <article className={'chapter' + (asking ? ' question' : '')}>
       <div className="chapterTitle" aria-live="polite" aria-atomic="true">
         <div key={chapter + '-' + asking}>
-          <h2 aria-label={chapter === 'Prompts' ? val + ' ' + content.title : undefined}>
+          <h2
+            aria-label={
+              chapter === 'Prompts' || chapter === 'Streak' ? val + ' ' + content.title : undefined
+            }
+          >
             {asking ? (
               questions[chapter]
+            ) : chapter === 'Streak' ? (
+              <span className="streakCount" ref={counter} aria-hidden="true">
+                {val} {content.title}
+              </span>
             ) : (
               <>
                 {chapter === 'Prompts' ? (
@@ -345,7 +355,9 @@ export function Story({
 }) {
   const [idx, setIdx] = useState(0)
   const data = useMemo(() => recapData(s, excerpts), [s, excerpts])
-  const names = s.topPrompts ? chapters : chapters.filter((name) => name !== 'Top prompts')
+  const names = chapters.filter(
+    (name) => (name !== 'Top prompts' || s.topPrompts) && (name !== 'Runtime' || s.runtime),
+  )
   const chapter = names[idx]
   const [answers, setAnswers] = useState<Partial<Record<Chapter, string | null>>>({})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
@@ -357,7 +369,7 @@ export function Story({
   const prog = useRef<HTMLElement>(null)
   const startX = useRef<number | null>(null)
   const elapsed = useRef(0)
-  const duration = chapter === 'Streak' ? 7800 : 6800
+  const duration = chapter === 'Runtime' ? 9000 : chapter === 'Streak' ? 7800 : 6800
   function answer(choice: string | null) {
     if (!asking) return
     elapsed.current = 0
@@ -482,7 +494,9 @@ export function Story({
           else if (x - r.left > r.width * 0.82) next()
         }}
       >
-        {chapter === 'Top prompts' ? (
+        {chapter === 'Runtime' ? (
+          <RuntimeChapter runtime={s.runtime!} />
+        ) : chapter === 'Top prompts' ? (
           <TopPrompts
             question={data.questions[chapter]}
             rows={s.topPrompts!}

@@ -304,9 +304,15 @@
   }
   .controls {
     gap: 6px;
+    width: min(94%, 480px);
+  }
+  .segments,
+  .segments button {
+    flex: 1;
+    min-width: 0;
   }
   .segments span {
-    width: clamp(13px, 5.2vw, 32px);
+    width: 100%;
   }
 }
 @media (max-width: 550px) {
@@ -446,6 +452,11 @@
 .halo {
   pointer-events: none;
 }
+.chapter:has(.calendar[data-waiting]) .chapterTitle p {
+  visibility: hidden;
+  animation: none;
+}
+.streakCount,
 .promptCount {
   font-variant-numeric: tabular-nums;
 }

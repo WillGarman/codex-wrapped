@@ -500,3 +500,43 @@ test("the command line exports ranked counts without any prompt excerpts",async 
   assert.deepEqual(Object.keys(r.topPrompts[0]).sort(),["day","model","tokens"]);
   assert.ok(!output.stdout.includes(privateText));
 });
+
+test("runtime merges overlapping turns per thread, counts parallel agents, and ignores internal work", () => {
+  const c = createCollector(year);
+  const hour = 3600000;
+  const at = n => new Date(Date.parse(morning) + n * hour).toISOString();
+  const main = [
+    meta("main", { source: "cli" }), event("user_message"),
+    event("task_started", { turn_id: "a" }),
+    event("task_complete", { turn_id: "a", duration_ms: 2 * hour }, at(2)),
+    event("task_complete", { turn_id: "a", duration_ms: 2 * hour }, at(3)),
+    event("turn_started", { turn_id: "b" }, at(1)),
+    event("turn_aborted", { turn_id: "b" }, at(3)),
+    event("turn_started", { turn_id: "c" }, at(4)),
+    event("turn_complete", { turn_id: "c" }, at(5)),
+    event("task_started", { turn_id: "unfinished" }, at(6)),
+    event("collab_agent_spawn_end", { new_thread_id: "child", call_id: "call" }),
+  ];
+  read(c, main);
+  read(c, main);
+  for (const [id, source] of [["child", "cli"], ["child2", "subagent"], ["review", { subagent: "review" }]]) {
+    read(c, [meta(id, { source }), event("turn_complete", { turn_id: id, duration_ms: 2 * hour }, at(2))]);
+  }
+  assert.deepEqual(c.result().runtime, { mainMs: 4 * hour, subagentMs: 4 * hour });
+  assert.equal(c.result().tokens, null);
+});
+
+test("runtime respects year boundaries, explicit durations, and absent timing", () => {
+  const c = createCollector(year);
+  read(c, [meta("only", { source: "cli" }), event("user_message"),
+    event("task_complete", { turn_id: "missing" }),
+    event("task_complete", { turn_id: "bad", duration_ms: -5 }),
+    event("task_started", { turn_id: "open" })]);
+  assert.equal(c.result().runtime, undefined);
+  read(c, [meta("older", { source: "cli" }, previousYear),
+    event("turn_started", { turn_id: "cross-year" }, previousYear),
+    event("turn_complete", { turn_id: "cross-year" }, thisYear),
+    event("task_started", { turn_id: "later" }, morning),
+    event("task_complete", { turn_id: "later", duration_ms: 1600 }, afternoon)]);
+  assert.deepEqual(c.result().runtime, { mainMs: 61600, subagentMs: null });
+});

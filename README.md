@@ -14,6 +14,8 @@ On **Top prompts**, choose **Show prompt text** to see local excerpts. Pick A, B
 
 On the Agents chapter, choose **Share** to export confirmed subagents spawned, the most in one session, the most active at once and recorded tokens by agent type. The Agents layout appears when the report contains subagent activity. Its links omit your general recap metrics.
 
+The **Runtime** chapter stacks recorded main agent and subagent time, then groups it into eight-hour workdays. Parallel agents count separately and runtime can include waiting. The comparison measures time only. Reports without timing data skip this chapter.
+
 ## Data boundaries
 
 - The production site serves static files. No accounts, cookies, application backend, analytics or third-party assets are required. The production content security policy blocks network connections from app code.

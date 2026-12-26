@@ -116,3 +116,15 @@ test('top prompts accept only recorded days, public models and bounded ranked to
   const {topPrompts,...old}=report;
   assert.equal(normalize(old).topPrompts,undefined);
 });
+
+test('runtime is optional and only accepts numeric aggregate durations', () => {
+  const old = fixture();
+  assert.equal(normalize(old).runtime, undefined);
+  const single = { mainMs: 4200, subagentMs: null };
+  assert.deepEqual(normalize({ ...old, runtime: single }).runtime, single);
+  for (const runtime of [null, {}, {mainMs: 1}, { ...single, mainMs: NaN },
+    { ...single, subagentMs: -1 }, { ...single, mainMs: "10" }, { ...single, mainMs: null },
+    { ...single, private: 'SYNTHETIC_PRIVATE_MARKER' },
+    { mainMs: Number.MAX_SAFE_INTEGER, subagentMs: 1 }
+  ]) assert.throws(() => normalize({ ...old, runtime }));
+});

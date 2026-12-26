@@ -22,16 +22,19 @@ export function roleOf({ source, thread_source: thread }) {
 // Endpoints are exclusive: back-to-back turns never count as parallel.
 function addIntervals(events, intervals) {
   let end = -Infinity
+  let duration = 0
   for (const [a, b] of intervals.sort(([x], [y]) => x - y)) {
     if (b <= end) continue
-    if (a <= end) events.pop()
-    else events.push([a, 1])
-    events.push([b, -1])
+    duration += b - Math.max(a, end)
+    if (a <= end) events?.pop()
+    else events?.push([a, 1])
+    events?.push([b, -1])
     end = b
   }
+  return duration
 }
 
-export function summarizeSwarm(files, year, tokens) {
+export function summarizeAgents(files, year, tokens) {
   const start = new Date(year, 0, 1).getTime()
   const end = new Date(year + 1, 0, 1).getTime()
   const parents = new Map()
@@ -80,12 +83,15 @@ export function summarizeSwarm(files, year, tokens) {
     maxInSession = Math.max(maxInSession ?? 0, n)
   }
   const timelines = new Map()
+  const times = { main: 0, subagent: 0 }
   const totals = { main: null, subagent: null, other: null }
   for (const [id, file] of files) {
     let role = file.role
     if (created.has(id)) role = 'subagent'
     if (role === 'unknown') role = file.prompts ? 'main' : 'other'
     if (file.tokens !== null) totals[role] = (totals[role] ?? 0) + file.tokens
+    // Merge overlaps in each thread, but concurrent agents each contribute.
+    if (role !== 'other') times[role] += addIntervals(null, file.runtime)
     if (role !== 'subagent' || !file.intervals.length) continue
     const root = rootFor(id)
     if (root === undefined) continue
@@ -99,10 +105,16 @@ export function summarizeSwarm(files, year, tokens) {
       peakParallel = Math.max(peakParallel ?? 0, active)
     }
   }
-  if (!spawned && totals.subagent === null && peakParallel === null) return
+  const measured = times.main + times.subagent
+  const result =
+    measured > 0 && Number.isSafeInteger(measured)
+      ? { runtime: { mainMs: times.main || null, subagentMs: times.subagent || null } }
+      : {}
+  if (!spawned && totals.subagent === null && peakParallel === null) return result
   // A saturated overall counter can't support an exact breakdown.
-  if ((totals.main ?? 0) + (totals.subagent ?? 0) + (totals.other ?? 0) !== (tokens ?? 0)) return
-  return {
+  if ((totals.main ?? 0) + (totals.subagent ?? 0) + (totals.other ?? 0) !== (tokens ?? 0))
+    return result
+  const swarm = {
     spawned,
     maxInSession,
     peakParallel,
@@ -110,4 +122,5 @@ export function summarizeSwarm(files, year, tokens) {
     subagentTokens: totals.subagent,
     otherTokens: totals.other,
   }
+  return { ...result, swarm }
 }

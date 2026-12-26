@@ -56,11 +56,24 @@ export function tokenParts(s: Swarm) {
   }))
 }
 
+export type Runtime = { mainMs: number | null; subagentMs: number | null }
+
+function readRuntime(input: unknown): Runtime {
+  if (!record(input) || Object.keys(input).length !== 2) throw new Error('Invalid agent runtime.')
+  const duration = (n: unknown) => (n === null ? null : count(n, Number.MAX_SAFE_INTEGER))
+  const mainMs = duration(input.mainMs)
+  const subagentMs = duration(input.subagentMs)
+  const total = (mainMs ?? 0) + (subagentMs ?? 0)
+  if (!total || !Number.isSafeInteger(total)) throw new Error('Invalid total runtime.')
+  return { mainMs, subagentMs }
+}
+
 export type PromptRank = { day: string; model: string; tokens: number }
 export type Summary = {
   topPrompts?: PromptRank[]
   monthlyTokens?: number[]
   swarm?: Swarm
+  runtime?: Runtime
   version: 1
   year: number
   sessions: number
@@ -99,6 +112,7 @@ const fields = new Set([
   'monthlyTokens',
   'topPrompts',
   'swarm',
+  'runtime',
   'days',
   'hours',
   'models',
@@ -187,6 +201,7 @@ export function normalize(input: unknown): Summary {
     if (monthlyTokens.reduce((a, b) => a + b, 0) !== tokens)
       throw new Error('Monthly token totals do not match the year.')
   }
+  const runtime = input.runtime === undefined ? undefined : readRuntime(input.runtime)
   const swarm = input.swarm === undefined ? undefined : readSwarm(input.swarm)
   if (swarm && swarmTotal(swarm) !== tokens)
     throw new Error('Agent breakdown does not match the token count.')
@@ -238,6 +253,7 @@ export function normalize(input: unknown): Summary {
     hours,
     models,
     ...(swarm ? { swarm } : {}),
+    ...(runtime ? { runtime } : {}),
     ...(monthlyTokens ? { monthlyTokens } : {}),
     ...(topPrompts ? { topPrompts } : {}),
   }
@@ -387,6 +403,7 @@ export function demo(year: number): Summary {
   return normalize({
     topPrompts,
     monthlyTokens,
+    runtime: { mainMs: prompts * 185000, subagentMs: agents ? agents * 548000 : null },
     ...(agents
       ? {
           swarm: {

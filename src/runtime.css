@@ -1,0 +1,82 @@
+.runtimeChart {
+  width: min(900px, 92%, 101svh);
+  margin: clamp(10px, 2.5svh, 30px) auto 0;
+}
+.runtimeChart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.runtime .role0 {
+  --key: #1476ff;
+  --edge: #0957d4;
+}
+.runtime .role1 {
+  --key: #79beff;
+  --edge: #46a1f9;
+}
+.runtime .plate {
+  color: var(--key);
+}
+.runtime .plateWall {
+  fill: var(--edge);
+  stroke: white;
+  stroke-width: 0.8;
+}
+.runtimeChart dl {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0 0;
+}
+.runtimeChart dl div {
+  width: 40%;
+  text-align: center;
+}
+.runtimeChart dt {
+  font-size: clamp(14px, 1.17vw, 18px);
+  color: var(--muted);
+  letter-spacing: -0.02em;
+}
+.runtimeChart dt::before {
+  display: inline-block;
+  content: '';
+  width: 0.65em;
+  height: 0.65em;
+  background: var(--key);
+  border-radius: 3px;
+  margin-right: 0.5em;
+}
+.runtimeChart dd {
+  font-size: clamp(20px, 2vw, 31px);
+  font-weight: 510;
+  letter-spacing: -0.045em;
+  margin: 4px 0 0;
+}
+.runtime h2,
+.runtime dd {
+  font-variant-numeric: tabular-nums;
+}
+.runtimeNote {
+  font-size: 14px;
+  color: var(--muted);
+  margin: clamp(20px, 4.2svh, 52px) auto 0;
+  padding: 0 20px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.runtime.converted .chapterTitle h2,
+.runtime.converted .chapterTitle p {
+  animation: settle 0.58s cubic-bezier(0.23, 0.82, 0.21, 1) both;
+}
+@media (max-width: 600px) {
+  .runtimeChart {
+    width: 97%;
+    margin: 42px auto 27px;
+  }
+  .runtimeChart dl {
+    margin-top: 22px;
+  }
+  .runtimeNote {
+    max-width: 320px;
+  }
+}

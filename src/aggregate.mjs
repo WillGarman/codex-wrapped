@@ -1,5 +1,5 @@
 import { consider, excerptOf } from './prompt-ranks.mjs'
-import { roleOf, summarizeSwarm } from './swarm.mjs'
+import { roleOf, summarizeAgents } from './swarm.mjs'
 import { normalizeModelName } from './models.mjs'
 
 export const MAX_ROLLOUT_LINE_BYTES = 16 * 1024 * 1024
@@ -148,6 +148,7 @@ function summarizeFile(year, captureExcerpts, include) {
     }
   }
   const intervals = []
+  const runtime = new Map()
   let role = 'unknown',
     parent,
     root
@@ -336,11 +337,21 @@ function summarizeFile(year, captureExcerpts, include) {
       payload.type === 'turn_aborted'
     ) {
       const context = turnId && turns.get(turnId)
-      if (context?.started !== undefined && Number.isFinite(time)) {
-        const from = Math.max(context.started, yearStart)
+      if (turnId && Number.isFinite(time)) {
         const to = Math.min(time, yearEnd)
-        if (to > from) intervals.push([from, to])
-        context.started = undefined
+        // Modern terminal events carry their own measured duration. Earlier
+        // logs need both boundaries. Never count time between turns.
+        const ms = count(payload.duration_ms)
+        const start = ms === undefined ? context?.started : time - ms
+        if (start !== undefined && !runtime.has(turnId)) {
+          const from = Math.max(start, yearStart)
+          if (to > from) runtime.set(turnId, [from, to])
+        }
+        if (context?.started !== undefined) {
+          const from = Math.max(context.started, yearStart)
+          if (to > from) intervals.push([from, to])
+          context.started = undefined
+        }
       }
       turn = undefined
     } else if (payload.type === 'user_message') {
@@ -460,6 +471,7 @@ function summarizeFile(year, captureExcerpts, include) {
       sessionTime,
       launches,
       intervals,
+      runtime: [...runtime.values()],
       latestTime,
       prompts,
       days,
@@ -538,12 +550,12 @@ export function createCollector(year, { captureExcerpts = false } = {}) {
       })
     }
 
-    const swarm = summarizeSwarm(files, year, tokens)
+    const agentStats = summarizeAgents(files, year, tokens)
     const topPrompts = top.map(({ day, model, tokens }) => ({ day, model, tokens }))
     const report = {
       version: 1,
       ...(top.length ? { topPrompts } : {}),
-      ...(swarm ? { swarm } : {}),
+      ...agentStats,
       year,
       sessions,
       prompts,
