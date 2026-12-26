@@ -62,24 +62,13 @@
     content: 'Click';
   }
 }
-.origin,
+.theater .brand,
+.shareButton {
+  min-height: 44px;
+}
 .shareButton {
   display: flex;
   align-items: center;
-}
-.origin {
-  gap: 16px;
-}
-.origin > span {
-  font-size: 14px;
-  color: var(--muted);
-  border-left: 1px solid var(--line);
-  padding-left: 16px;
-}
-.theater nav {
-  gap: 10px;
-}
-.shareButton {
   gap: 8px;
   padding: 10px 16px;
   border-radius: 22px;
@@ -243,16 +232,6 @@
   }
 }
 @media (max-width: 750px) {
-  .origin {
-    gap: 9px;
-  }
-  .origin > span {
-    font-size: 12px;
-    padding-left: 9px;
-  }
-  .theater nav {
-    gap: 5px;
-  }
   .calendar,
   .routes,
   .timeline {
@@ -286,16 +265,6 @@
   }
 }
 @media (max-width: 550px) {
-  .shareButton span {
-    display: none;
-  }
-  .shareButton {
-    padding: 10px;
-  }
-  .theater .origin > span {
-    border: none;
-    padding-left: 0;
-  }
   .clock .columns > div:nth-child(2n) span {
     display: none;
   }
@@ -303,21 +272,6 @@
     left: 0;
   }
 }
-@media (max-width: 380px) {
-  .theater .origin .brand img {
-    display: none;
-  }
-  .theater .origin .brand {
-    font-size: 14px;
-  }
-  .theater .origin {
-    gap: 6px;
-  }
-  .theater .origin > span {
-    font-size: 11px;
-  }
-}
-
 .modelList .calendarHint {
   text-align: center;
   font-size: 14px;

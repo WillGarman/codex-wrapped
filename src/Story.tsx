@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, Fragment, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Timeline, hour, months, type Quiz } from './Timeline'
-import { ArrowRight, X, Share } from 'lucide-react'
+import { ArrowRight, Share } from 'lucide-react'
 import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
 import { TopPrompts } from './TopPrompts'
@@ -483,7 +483,7 @@ export function Story({
     <main
       className={narrated ? 'theater narrated' : 'theater'}
       tabIndex={-1}
-      aria-label="Year in Codex"
+      aria-label={(isDemo ? 'Example recap for ' : 'Your recap for ') + s.year}
       onClick={tap}
     >
       <div className="segments shell">
@@ -509,22 +509,11 @@ export function Story({
         />
       </div>
       <header className="shell topbar">
-        <div className="origin">
-          <Brand onClick={close} />
-          <span>
-            {isDemo ? 'Example · ' : ''}
-            {s.year}
-          </span>
-        </div>
-        <nav>
-          <button className="shareButton" onClick={openShare} aria-label="Share recap">
-            <Share size={16} />
-            <span>Share</span>
-          </button>
-          <button className="round" aria-label="Close story" onClick={close}>
-            <X size={20} />
-          </button>
-        </nav>
+        <Brand onClick={close} />
+        <button className="shareButton" onClick={openShare} aria-label="Share recap">
+          <Share size={16} />
+          Share
+        </button>
       </header>
       <div className="stage">
         {cue &&
