@@ -78,10 +78,14 @@ const prompts = (n: number) => n.toLocaleString('en-US') + (n === 1 ? ' prompt' 
 export function Calendar({
   s,
   streak,
+  holding = false,
+  openingDay,
   counter,
 }: {
   s: Summary
   streak: boolean
+  holding?: boolean
+  openingDay?: string
   counter?: RefObject<HTMLSpanElement | null>
 }) {
   const { days, first, end } = useMemo(() => calendar(s), [s])
@@ -130,6 +134,8 @@ export function Calendar({
       tiles,
       layout,
       streak,
+      holding,
+      openingDay,
       count: counter?.current ?? null,
       hint: hint.current!,
       hintText,
@@ -137,7 +143,7 @@ export function Calendar({
       number: (n) => (n > 99999 ? compact(n) : n.toLocaleString('en-US')),
       date: day,
     })
-  }, [tiles, layout, streak, counter, hintText, s.prompts])
+  }, [tiles, layout, streak, holding, openingDay, counter, hintText, s.prompts])
 
   return (
     <div className={'calendar' + (streak ? ' showingRun' : '')}>
@@ -196,7 +202,7 @@ export function Calendar({
                 {Number(key.slice(-2))}
               </text>
             )}
-            {i === 0 && (
+            {(openingDay ? key === openingDay : i === 0) && (
               <path
                 className="startGlyph"
                 d="M-3 -2l2 2-2 2M.5 2H3.5"

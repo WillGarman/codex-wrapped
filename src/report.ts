@@ -88,6 +88,8 @@ export type Summary = {
 }
 
 export type Derived = {
+  firstDay: string
+  streakStart: string
   streak: number
   activeDays: number
   peakHour: number
@@ -268,10 +270,14 @@ export function derive(s: Summary): Derived {
     run = 0
   let previous: number | null = null
   let peakDay = dates[0] || ''
-  for (const day of dates) {
+  let streakStart = dates[0]
+  for (const [i, day] of dates.entries()) {
     const stamp = Date.parse(day + 'T00:00:00Z')
     run = previous !== null && stamp - previous === 86_400_000 ? run + 1 : 1
-    streak = Math.max(streak, run)
+    if (run > streak) {
+      streak = run
+      streakStart = dates[i - run + 1]
+    }
     previous = stamp
     months[Number(day.slice(5, 7)) - 1] += s.days[day]
     if (s.days[day] > s.days[peakDay]) peakDay = day
@@ -304,6 +310,8 @@ export function derive(s: Summary): Derived {
     description = 'You make your active days count, diving into focused bursts of coding.'
   }
   return {
+    firstDay: dates[0],
+    streakStart,
     streak,
     activeDays: dates.length,
     peakHour,

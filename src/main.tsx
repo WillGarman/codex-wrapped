@@ -9,6 +9,10 @@ import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
 import { decodeCard, sharePrefix, type Card } from './links'
 
+const query = new URLSearchParams(location.search)
+const storyMode = query.has('story')
+const autoDemo = query.get('story') === 'demo' && location.pathname === '/' && !location.hash
+
 function cardLocation() {
   return location.pathname.startsWith(sharePrefix) ? location.pathname : location.hash
 }
@@ -40,10 +44,22 @@ function cardFor({ data, demo }: Recap, showAgents = false): Card {
     demo,
   }
 }
+function example(year: number, startAt?: PreviewChapter): Recap {
+  return {
+    data: demo(year),
+    demo: true,
+    startAt,
+    excerpts: [
+      'It still flickers on Safari.',
+      'Move the dashboard to Next.js.',
+      'Make search work offline.',
+    ],
+  }
+}
 function App() {
   const [year, change] = useState(currentYear)
   const [modal, setModal] = useState<ModalName>(null)
-  const [recap, setRecap] = useState<Recap | null>(null)
+  const [recap, setRecap] = useState<Recap | null>(() => (autoDemo ? example(year) : null))
   const [card, setCard] = useState<Card | null>(() => decodeCard(cardLocation()))
   const [opponent, setOpponent] = useState<Card | null>(null)
   const [files, setFiles] = useState<File[] | null>(null)
@@ -110,18 +126,7 @@ function App() {
     rememberOpener()
     open(null)
     clearCardLink()
-    setRecap({
-      data: data ?? demo(year),
-      demo: !data,
-      startAt,
-      excerpts: data
-        ? excerpts
-        : [
-            'It still flickers on Safari.',
-            'Move the dashboard to Next.js.',
-            'Make search work offline.',
-          ],
-    })
+    setRecap(data ? { data, demo: false, startAt, excerpts } : example(year, startAt))
     window.scrollTo(0, 0)
   }
   useEffect(() => {
@@ -187,6 +192,7 @@ function App() {
         s={recap.data}
         excerpts={recap.excerpts}
         isDemo={recap.demo}
+        narrated={storyMode}
         startAt={recap.startAt}
         close={home}
         position={recap.position}
@@ -237,6 +243,7 @@ function App() {
 // Decide once, before a card or recap can navigate back to the landing page.
 const landingVisit =
   import.meta.env.PROD &&
+  !autoDemo &&
   location.origin === 'https://codexwrapped.com' &&
   location.pathname === '/' &&
   !location.hash

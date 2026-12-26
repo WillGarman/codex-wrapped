@@ -678,3 +678,102 @@
     margin-bottom: 55px;
   }
 }
+
+/* Two phrases share the space the number is about to occupy. */
+.storyLine {
+  font-size: clamp(26px, min(5vw, 8svh), 86px);
+  font-weight: 510;
+  letter-spacing: -0.055em;
+  line-height: 1.13;
+  padding-inline: 14px;
+  text-wrap: balance;
+  animation: storyExit 270ms ease-in both;
+}
+.storyLine > span {
+  display: block;
+}
+.storyLine > span + span {
+  color: #106ff0;
+}
+.telling:where([data-scene='Prompts'], [data-scene='Streak']) .storyLine {
+  font-size: clamp(25px, min(4.9vw, 7.2svh), 80px);
+}
+.telling[data-scene='Streak'] .storyLine > span + span {
+  color: #dd5300;
+}
+.storyLine > span > span {
+  display: inline-block;
+  animation: storyWord 500ms cubic-bezier(0.15, 0.84, 0.21, 1) backwards;
+}
+@keyframes storyWord {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em) scale(0.97);
+    filter: blur(0.1em);
+  }
+}
+@keyframes storyExit {
+  to {
+    opacity: 0;
+    transform: translateY(-0.36em);
+    filter: blur(0.08em);
+  }
+}
+
+.narrated .chapter:has(.calendar) .chapterTitle,
+.narrated .chapter:has(.routes) .chapterTitle {
+  display: grid;
+  align-items: center;
+  min-height: clamp(100px, min(13vw, 18svh), 210px);
+}
+.telling :is(.calendarHint, .tokenSplit) {
+  visibility: hidden;
+}
+.telling[data-scene='Prompts'] .calendar > svg {
+  animation: keyArrives 850ms cubic-bezier(0.23, 1.32, 0.35, 1) both;
+}
+@keyframes keyArrives {
+  from {
+    transform: translateY(12%) scale(0.6);
+  }
+}
+.telling .clock .period i {
+  background: #3989fc;
+}
+.telling .clock {
+  pointer-events: none;
+}
+.narrated .chapter:has(.routes) .chapterTitle {
+  min-height: clamp(122px, min(14vw, 21svh), 215px);
+}
+.narrated .chapter:has(.calendar[data-motion='opening']) .chapterTitle > div {
+  animation-delay: 0.21s;
+}
+.telling .tokenBar {
+  animation-play-state: paused;
+}
+.narrated .chapter:not(.telling) .tokenSplit {
+  animation: settle 0.6s ease-out backwards;
+}
+.telling .routes svg {
+  animation: fanOut 1.4s cubic-bezier(0.28, 0.7, 0.22, 1) both;
+}
+@keyframes fanOut {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (max-width: 750px) {
+  .telling .storyLine {
+    font-size: clamp(24px, 7.6vw, 46px);
+  }
+  .chapter > .storyLine {
+    font-size: clamp(26px, 8vw, 52px);
+  }
+  .telling[data-scene='Peak hour'] .storyLine {
+    font-size: clamp(22px, 7vw, 46px);
+  }
+}

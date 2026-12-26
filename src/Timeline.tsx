@@ -18,11 +18,13 @@ function height(n: number, peak: number) {
 export function Timeline({
   values,
   clock = false,
+  highlight,
   tokens = false,
   quiz,
 }: {
   values: number[]
   clock?: boolean
+  highlight?: readonly [number, number]
   tokens?: boolean
   quiz: Quiz
 }) {
@@ -159,9 +161,13 @@ export function Timeline({
             className={
               asking
                 ? ''
-                : (i === winner ? 'winner ' : '') +
-                  (i === picked ? 'picked ' : '') +
-                  (i === active ? 'emphasis' : '')
+                : highlight
+                  ? i >= highlight[0] && i < highlight[1]
+                    ? 'period'
+                    : ''
+                  : (i === winner ? 'winner ' : '') +
+                    (i === picked ? 'picked ' : '') +
+                    (i === active ? 'emphasis' : '')
             }
             key={i}
             onMouseMove={() => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, Fragment, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Timeline, hour, months, type Quiz } from './Timeline'
 import { ArrowRight, X, Share } from 'lucide-react'
@@ -7,22 +7,13 @@ import { Brand } from './Landing'
 import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
 import { RuntimeChapter } from './RuntimeChapter'
+import { chapters, storyLines, type Chapter, type StoryLine } from './storyLines'
 import './story.css'
 
-const chapters = [
-  'Prompts',
-  'Streak',
-  'Peak month',
-  'Peak hour',
-  'Top prompts',
-  'Agents',
-  'Runtime',
-  'Models',
-] as const
-type Chapter = (typeof chapters)[number]
 export type StoryPosition = {
   chapter: Chapter
   total: number
+  furthest: number
   answers: Partial<Record<Chapter, string>>
 }
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -187,18 +178,46 @@ function Models({ s, data, quiz }: { s: Summary; data: RecapData; quiz: Quiz }) 
   )
 }
 
+function Narration({ line }: { line: StoryLine }) {
+  return (
+    <section className="storyLine" style={{ animationDelay: line.duration - 270 + 'ms' }}>
+      {[line.first, line.second].map((phrase, i) => (
+        <span key={i}>
+          {phrase.split(' ').map((word, j) => (
+            <Fragment key={j}>
+              {j > 0 && ' '}
+              <span style={{ animationDelay: i * 670 + j * 47 + 'ms' }}>{word}</span>
+            </Fragment>
+          ))}
+        </span>
+      ))}
+    </section>
+  )
+}
+
 function Page({
   chapter,
+  cue,
+  narrated,
   s,
   data,
   quiz,
 }: {
   chapter: Exclude<Chapter, 'Top prompts' | 'Runtime'>
+  cue?: StoryLine
+  narrated: boolean
   s: Summary
   data: RecapData
   quiz: Quiz
 }) {
   const counter = useRef<HTMLSpanElement>(null)
+  // Start closing in on day one as the last words leave the screen.
+  const [zooming, setZooming] = useState(false)
+  useEffect(() => {
+    if (chapter !== 'Streak' || !cue) return
+    const timer = window.setTimeout(() => setZooming(true), cue.duration - 1380)
+    return () => window.clearTimeout(timer)
+  }, [chapter, cue])
   const { d, monthly, tokens, peak, models, questions } = data
   const { asking, guess } = quiz
   const h = d.peakHour
@@ -216,13 +235,28 @@ function Page({
       value: s.prompts,
       title: plural(s.prompts, 'prompt'),
       desc: '',
-      chart: <Calendar s={s} streak={false} counter={counter} />,
+      chart: (
+        <Calendar
+          s={s}
+          streak={false}
+          openingDay={narrated ? d.firstDay : undefined}
+          holding={!!cue}
+          counter={counter}
+        />
+      ),
     },
     Streak: {
       value: d.streak,
       title: d.streak === 1 ? 'day' : 'days in a row',
       desc: '',
-      chart: <Calendar s={s} streak counter={counter} />,
+      chart: (
+        <Calendar
+          s={s}
+          streak={!cue || zooming}
+          openingDay={narrated ? d.firstDay : undefined}
+          counter={counter}
+        />
+      ),
     },
     'Peak month': {
       value: month,
@@ -236,7 +270,7 @@ function Page({
       value: hour(h),
       title: '',
       desc: 'Busiest hour · ' + count(s.hours[h], 'prompt'),
-      chart: <Timeline clock values={s.hours} quiz={quiz} />,
+      chart: <Timeline clock values={s.hours} highlight={cue?.hours} quiz={quiz} />,
     },
     Agents: stats
       ? {
@@ -276,35 +310,43 @@ function Page({
         ? compact(content.value)
         : fmt(content.value)
   return (
-    <article className={'chapter' + (asking ? ' question' : '')}>
+    <article
+      className={'chapter' + (asking ? ' question' : '') + (cue ? ' telling' : '')}
+      data-scene={chapter}
+    >
       <div className="chapterTitle" aria-live="polite" aria-atomic="true">
-        <div key={chapter + '-' + asking}>
-          <h2
-            aria-label={
-              chapter === 'Prompts' || chapter === 'Streak' ? val + ' ' + content.title : undefined
-            }
-          >
-            {asking ? (
-              questions[chapter]
-            ) : chapter === 'Streak' ? (
-              <span className="streakCount" ref={counter} aria-hidden="true">
-                {val} {content.title}
-              </span>
-            ) : (
-              <>
-                {chapter === 'Prompts' ? (
-                  <span className="promptCount" ref={counter} aria-hidden="true">
-                    {val}
-                  </span>
-                ) : (
-                  <span>{val}</span>
-                )}
-                {content.title && ' ' + content.title}
-              </>
-            )}
-          </h2>
-          {!asking && content.desc && <p>{content.desc}</p>}
-        </div>
+        {cue && <Narration key={chapter} line={cue} />}
+        {(!cue || chapter === 'Streak') && (
+          <div key={chapter + '-' + asking} hidden={!!cue}>
+            <h2
+              aria-label={
+                chapter === 'Prompts' || chapter === 'Streak'
+                  ? val + ' ' + content.title
+                  : undefined
+              }
+            >
+              {asking ? (
+                questions[chapter]
+              ) : chapter === 'Streak' ? (
+                <span className="streakCount" ref={counter} aria-hidden="true">
+                  {val} {content.title}
+                </span>
+              ) : (
+                <>
+                  {chapter === 'Prompts' ? (
+                    <span className="promptCount" ref={counter} aria-hidden="true">
+                      {val}
+                    </span>
+                  ) : (
+                    <span>{val}</span>
+                  )}
+                  {content.title && ' ' + content.title}
+                </>
+              )}
+            </h2>
+            {!asking && content.desc && <p>{content.desc}</p>}
+          </div>
+        )}
       </div>
       {content.chart}
     </article>
@@ -337,6 +379,7 @@ export function Progress({
 export function Story({
   s,
   isDemo,
+  narrated,
   position,
   startAt = 'Prompts',
   excerpts,
@@ -345,6 +388,7 @@ export function Story({
 }: {
   s: Summary
   isDemo: boolean
+  narrated: boolean
   position?: StoryPosition
   startAt?: Chapter
   excerpts?: string[]
@@ -357,6 +401,18 @@ export function Story({
   )
   const [idx, setIdx] = useState(() => Math.max(0, names.indexOf(position?.chapter ?? startAt)))
   const chapter = names[idx]
+  const lines = useMemo(() => (narrated ? storyLines(s, data.d) : undefined), [narrated, s, data])
+  const furthest = useRef(position?.furthest ?? idx)
+  const [reading, setReading] = useState(
+    () =>
+      narrated && !position && idx === 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const cue = reading ? lines?.[chapter] : undefined
+  useEffect(() => {
+    if (!cue) return
+    const timer = window.setTimeout(() => setReading(false), cue.duration)
+    return () => window.clearTimeout(timer)
+  }, [cue])
   const [answers, setAnswers] = useState<StoryPosition['answers']>(position?.answers ?? {})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
   const transition = useRef<ViewTransition | null>(null)
@@ -366,9 +422,13 @@ export function Story({
     setAnswers((a) => ({ ...a, [chapter]: choice }))
   }
   function openShare() {
-    share({ chapter, answers, total: names.length + 1 })
+    share({ chapter, answers, total: names.length + 1, furthest: furthest.current })
   }
   function move(direction: -1 | 1) {
+    if (direction === 1 && cue) {
+      setReading(false)
+      return
+    }
     if (direction === 1 && asking) return
     const n = idx + direction
     if (n >= names.length) {
@@ -380,15 +440,15 @@ export function Story({
       (idx <= 1 && n <= 1) ||
       (idx === 2 && n === 3 && !asking) ||
       (idx === 3 && n === 2 && Object.hasOwn(answers, 'Peak month'))
-    const change = () => setIdx(n)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const change = () => {
+      setReading(narrated && !reduced && n > furthest.current)
+      furthest.current = Math.max(furthest.current, n)
+      setIdx(n)
+    }
     transition.current?.skipTransition()
     transition.current = null
-    if (
-      connected ||
-      !document.startViewTransition ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      change()
+    if (connected || !document.startViewTransition || reduced) change()
     else {
       const vt = document.startViewTransition(() => {
         if (transition.current === vt) flushSync(change)
@@ -420,7 +480,12 @@ export function Story({
     return () => document.removeEventListener('keydown', key)
   })
   return (
-    <main className="theater" tabIndex={-1} aria-label="Year in Codex" onClick={tap}>
+    <main
+      className={narrated ? 'theater narrated' : 'theater'}
+      tabIndex={-1}
+      aria-label="Year in Codex"
+      onClick={tap}
+    >
       <div className="segments shell">
         <Progress chapter={chapter} step={idx + 1} total={names.length + 1} />
         {/* The two halves of the progress strip also work with a screen reader. */}
@@ -431,9 +496,15 @@ export function Story({
           onClick={() => move(-1)}
         />
         <button
-          aria-label={names[idx + 1] ? 'Next chapter, ' + names[idx + 1] : 'Open share editor'}
+          aria-label={
+            cue
+              ? 'Reveal ' + chapter
+              : names[idx + 1]
+                ? 'Next chapter, ' + names[idx + 1]
+                : 'Open share editor'
+          }
           aria-keyshortcuts="ArrowRight"
-          disabled={asking}
+          disabled={asking && !cue}
           onClick={() => move(1)}
         />
       </div>
@@ -456,7 +527,15 @@ export function Story({
         </nav>
       </header>
       <div className="stage">
-        {chapter === 'Runtime' ? (
+        {cue &&
+        (chapter === 'Runtime' ||
+          chapter === 'Top prompts' ||
+          chapter === 'Models' ||
+          chapter === 'Peak month') ? (
+          <article className="chapter" aria-live="polite">
+            <Narration key={chapter} line={cue} />
+          </article>
+        ) : chapter === 'Runtime' ? (
           <RuntimeChapter runtime={s.runtime!} />
         ) : chapter === 'Top prompts' ? (
           <TopPrompts
@@ -470,13 +549,15 @@ export function Story({
           <Page
             key={idx < 2 ? 'opening' : idx < 4 ? 'time' : idx}
             chapter={chapter}
+            cue={cue}
+            narrated={narrated}
             s={s}
             data={data}
             quiz={quiz}
           />
         )}
       </div>
-      {idx === 0 && (
+      {idx === 0 && !cue && (
         <div className="tapHint shell" aria-hidden="true">
           <ArrowRight size={17} />
         </div>

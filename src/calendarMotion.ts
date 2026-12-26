@@ -157,6 +157,8 @@ type Settings = {
   tiles: Tile[]
   layout: Layout
   streak: boolean
+  holding: boolean
+  openingDay?: string
   count: HTMLSpanElement | null
   hint: HTMLDivElement
   prompts: number
@@ -171,6 +173,8 @@ export function animateCalendar({
   tiles,
   layout,
   streak,
+  holding,
+  openingDay,
   count,
   hint,
   prompts,
@@ -181,13 +185,14 @@ export function animateCalendar({
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const opening = !streak && state.scene === undefined
   const resized = state.scene === streak
-  state.scene = streak
+  if (!holding) state.scene = streak
   const groups = svg.querySelectorAll<SVGGElement>(':scope > g')
   const terminal = svg.querySelector<SVGPathElement>('.startGlyph')!
   const guides = svg.querySelector<SVGPathElement>('.runGuides')!
   const heat = svg.querySelector<SVGSVGElement>('.heat')!
   const halo = svg.querySelector<SVGEllipseElement>('.halo')!
   const days = [...tiles].sort((a, b) => a.i - b.i)
+  const start = openingDay ? days.findIndex((day) => day.key === openingDay) : 0
   const run = days.filter((cell) => cell.rank >= 0)
   const length = run.length
   const timing = streakTiming(length)
@@ -289,7 +294,7 @@ export function animateCalendar({
     let pose: Pose
     const t = clamp((front - i + 2) / 32)
     const build = smooth(t)
-    if (i === 0) {
+    if (i === start) {
       const settle = smooth((ms - 520) / 450)
       pose = {
         ...rest,
@@ -298,6 +303,8 @@ export function animateCalendar({
         opacity: smooth(ms / 180),
       }
       terminal.setAttribute('transform', engraving(pose.h))
+    } else if (i < start) {
+      return { ...rest, opacity: retreat }
     } else {
       const bounce = wave(t)
       pose = {
@@ -338,15 +345,21 @@ export function animateCalendar({
     lastTotal = -1,
     lastDate = -2
   let isolated = false
-  const began = performance.now()
+  // Let the opening key draw itself, then wait for the sentence before
+  // pressing it and pulling back. Keep the same camera when we resume.
+  const holdAt = 220
+  const resuming = opening && state.zoom > 1
+  const began = performance.now() - (resuming ? holdAt : 0)
   function update(now: number) {
     const ms =
-      resized || motion.matches ? duration : Math.min(duration, Math.max(0, now - began) - rewind)
+      resized || motion.matches
+        ? duration
+        : Math.min(holding ? holdAt : duration, Math.max(0, now - began) - rewind)
     const done = ms === duration
     const rewindProgress = ms < 0 ? smooth(1 + ms / rewind) : 1
     const retreat = smooth((ms - 420) / 1560)
     const pan = smooth((ms - 525) / 1070)
-    const front = (days.length + 32) * smooth((ms - 485) / 2210)
+    const front = mix(start, days.length + 32, smooth((ms - 485) / 2210))
     const camera = streak ? streakCamera(ms) : null
     const fade =
       ms < 0
@@ -357,7 +370,7 @@ export function animateCalendar({
     svg.style.setProperty('--feather', 13 * fade + '%')
     if (opening) {
       const z = 8.4 ** (1 - retreat)
-      const key = days[0]
+      const key = days[start]
       state.zoom = z
       state.left = retreat === 1 ? 0 : key.x + midX - mix(450, key.x + midX, pan) / z
       state.top =
@@ -396,7 +409,10 @@ export function animateCalendar({
       String(opening ? 1 - smooth((ms - 450) / 290) : glyphAlpha * (1 - rewindProgress)),
     )
     if (opening && ms < 800) {
-      terminal.setAttribute('stroke-dashoffset', String((1 - smooth(ms / 380)) * 11))
+      terminal.setAttribute(
+        'stroke-dashoffset',
+        String((1 - smooth(ms / (holding || resuming ? holdAt : 380))) * 11),
+      )
     }
     let lastLit = -1
     const live: Flare[] = []
@@ -443,9 +459,9 @@ export function animateCalendar({
       delete svg.dataset.motion
       delete area.dataset.motion
       if (count && !streak) count.textContent = number(prompts)
-    } else id = requestAnimationFrame(update)
+    } else if (!holding || ms < holdAt) id = requestAnimationFrame(update)
   }
-  update(began)
+  update(began + (resuming ? holdAt : 0))
   return () => cancelAnimationFrame(id)
 }
 const months = Array.from({ length: 12 }, (_, i) =>
