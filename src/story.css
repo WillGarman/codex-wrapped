@@ -98,6 +98,9 @@
   width: min(86%, 904px);
   margin-top: clamp(30px, 5.8svh, 76px);
 }
+.timeline .calendarHint {
+  min-height: 1.5em;
+}
 .columns {
   display: flex;
   align-items: flex-end;
@@ -350,6 +353,7 @@
 
 .modelList .calendarHint {
   text-align: center;
+  font-size: 14px;
   margin-top: 7px;
 }
 
@@ -452,10 +456,6 @@
 .halo {
   pointer-events: none;
 }
-.chapter:has(.calendar[data-waiting]) .chapterTitle p {
-  visibility: hidden;
-  animation: none;
-}
 .streakCount,
 .promptCount {
   font-variant-numeric: tabular-nums;
@@ -463,9 +463,6 @@
 .chapter:has(.calendar[data-motion='opening']) .chapterTitle > div,
 .calendar[data-motion='opening'] .calendarHint {
   animation-delay: 0.51s;
-}
-.chapter:has(.calendar[data-motion='opening']) .chapterTitle p {
-  animation-delay: 2.15s;
 }
 @media (hover: hover) {
   .calendar > svg:not([data-motion]) g:hover .cap {
@@ -700,14 +697,17 @@
 .columns span {
   z-index: 1;
 }
-@media (max-width: 600px) {
-  .allTokens {
-    display: block;
+@media (max-height: 650px) {
+  .tap {
+    padding: 8px 0;
   }
-}
-
-@media (min-width: 601px) {
-  .allTokens::before {
-    content: ' · ';
+  .totals div {
+    padding: 8px 0;
+  }
+  .controls {
+    margin-bottom: 18px;
+  }
+  .columns {
+    margin-bottom: 55px;
   }
 }

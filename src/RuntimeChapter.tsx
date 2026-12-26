@@ -106,7 +106,7 @@ export function RuntimeChapter({ runtime }: { runtime: Runtime }) {
   const root = useRef<HTMLElement>(null)
   const { total, roles, plates, unit, days, depth, scale, both, labels, display } = chart
   const title = daysLabel(days)
-  const detail = time(total) + ' of agent time at 8 hours a day'
+  const detail = time(total) + ' · 8 hours a day'
   useLayoutEffect(() => {
     const element = root.current!
     const surface = element.querySelector('svg')!
@@ -132,8 +132,7 @@ export function RuntimeChapter({ runtime }: { runtime: Runtime }) {
         const sum = values.reduce((a, b) => a + b, 0)
         const text = time(sum, total)
         if (heading.textContent !== text) heading.textContent = text
-        if (ms === 0)
-          caption.textContent = both ? 'Combined agent runtime' : 'Recorded agent runtime'
+        if (ms === 0) caption.textContent = 'Agent runtime'
       } else if (!converted) {
         heading.textContent = title
         caption.textContent = detail
@@ -238,10 +237,7 @@ export function RuntimeChapter({ runtime }: { runtime: Runtime }) {
           ))}
         </dl>
       </div>
-      <div className="runtimeNote">
-        {unit > 1 && `Each tile represents ${unit} workdays. `}
-        {both ? 'Parallel agents count separately. ' : ''}Runtime includes waits.
-      </div>
+      {unit > 1 && <div className="runtimeNote">{unit} workdays per tile</div>}
     </article>
   )
 }

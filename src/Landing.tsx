@@ -208,7 +208,6 @@ export function Landing({
       <main className="hero">
         <Keys year={year} preview={play} start={() => open('start')} />
         <h1>Your year in Codex</h1>
-        <p>Explore your longest streak, top prompts, and agent hours.</p>
         <div className="ctas">
           <button className="primary" onClick={() => open('start')}>
             <FolderOpen size={18} strokeWidth={1.8} />
@@ -219,14 +218,12 @@ export function Landing({
             View example
           </button>
         </div>
-        <div className="localNote">
-          <LockKeyhole size={14} strokeWidth={1.75} />
-          Your sessions stay on this device.
-        </div>
       </main>
       <footer className="shell">
-        <span>Independent project. Unaffiliated with OpenAI.</span>
-        <button onClick={() => open('privacy')}>Privacy</button>
+        <button onClick={() => open('privacy')}>
+          <LockKeyhole size={14} strokeWidth={1.75} />
+          Privacy
+        </button>
       </footer>
     </div>
   )

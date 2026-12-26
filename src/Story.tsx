@@ -22,7 +22,8 @@ const chapters = [
 ] as const
 type Chapter = (typeof chapters)[number]
 const fmt = (n: number) => n.toLocaleString('en-US')
-const count = (n: number, label: string) => fmt(n) + ' ' + label + (n === 1 ? '' : 's')
+const plural = (n: number, label: string) => label + (n === 1 ? '' : 's')
+const count = (n: number, label: string) => fmt(n) + ' ' + plural(n, label)
 function TokenSplit({ data }: { data: Swarm }) {
   const rows = tokenParts(data)
   if (rows.every((r) => r.value === null)) return null
@@ -172,13 +173,13 @@ function Models({ s, data, quiz }: { s: Summary; data: RecapData; quiz: Quiz }) 
           <span>{Math.round((n * 100) / s.prompts)}%</span>
         </div>
       ))}
-      <p className="calendarHint">
-        {guess
-          ? correct
+      {guess && (
+        <p className="calendarHint" role="status">
+          {correct
             ? 'You got it'
-            : 'You picked ' + guess + ' · ' + count(s.models[guess], 'prompt')
-          : 'Share of prompts by model'}
-      </p>
+            : 'You picked ' + guess + ' · ' + count(s.models[guess], 'prompt')}
+        </p>
+      )}
     </div>
   )
 }
@@ -210,68 +211,58 @@ function Page({
   const content = {
     Prompts: {
       value: s.prompts,
-      title: s.prompts === 1 ? 'prompt' : 'prompts',
-      desc: count(s.sessions, 'session') + ' across ' + count(d.activeDays, 'day'),
+      title: plural(s.prompts, 'prompt'),
+      desc: '',
       chart: <Calendar s={s} streak={false} counter={counter} />,
     },
     Streak: {
       value: d.streak,
       title: d.streak === 1 ? 'day' : 'days in a row',
-      desc: 'Your longest streak in ' + s.year,
+      desc: '',
       chart: <Calendar s={s} streak counter={counter} />,
     },
     'Peak month': {
       value: month,
       title: '',
       desc:
-        (tokens ? compact(peak) + (peak === 1 ? ' token' : ' tokens') : count(peak, 'prompt')) +
-        ' · ' +
-        (tied ? 'Tied for your busiest month' : 'Your busiest month'),
+        (tokens ? compact(peak) + ' ' + plural(peak, 'token') : count(peak, 'prompt')) +
+        (tied ? ' · Tied for first' : ''),
       chart: <Timeline values={monthly} tokens={tokens} quiz={quiz} />,
     },
     'Peak hour': {
       value: hour(h),
       title: '',
-      desc: 'Your busiest hour in local time',
+      desc: 'Busiest hour · ' + count(s.hours[h], 'prompt'),
       chart: <Timeline clock values={s.hours} quiz={quiz} />,
     },
     Agents: stats
       ? {
           value: stats.spawned,
           title: stats.spawned === 1 ? 'subagent spawned' : 'subagents spawned',
-          desc: highlights.join(' · ') || count(s.tools, 'tool call') + ' in total',
+          desc: highlights.join(' · ') || count(s.tools, 'tool call'),
           chart: <Agents data={stats} />,
         }
       : {
           value: s.agents || s.tools,
-          title: s.agents
-            ? s.agents === 1
-              ? 'agent call'
-              : 'agent calls'
-            : s.tools === 1
-              ? 'tool call'
-              : 'tool calls',
-          desc: s.agents
-            ? count(s.tools, 'tool call') + ' in total'
-            : count(s.projects, 'working folder'),
+          title: s.agents ? plural(s.agents, 'agent call') : plural(s.tools, 'tool call'),
+          desc: s.agents ? count(s.tools, 'tool call') : count(s.projects, 'project'),
           chart: <Agents />,
         },
     Models: {
       value: questions.Models ? topModel : (s.tokens ?? s.prompts),
-      title: questions.Models ? '' : s.tokens !== null ? 'tokens' : 'prompts',
-      desc: questions.Models ? (
-        <>
-          {count(models[0][1], 'prompt')}
-          {models[0][1] === models[1]?.[1] ? ' · Tied for first' : ''}
-          {s.tokens !== null && (
-            <span className="allTokens">{compact(s.tokens)} tokens across all models</span>
-          )}
-        </>
-      ) : s.tokens !== null ? (
-        'Including cached input'
-      ) : (
-        ''
-      ),
+      title: questions.Models
+        ? ''
+        : s.tokens !== null
+          ? plural(s.tokens, 'token')
+          : plural(s.prompts, 'prompt'),
+      desc: questions.Models
+        ? fmt(models[0][1]) +
+          ' of ' +
+          count(s.prompts, 'prompt') +
+          (models[0][1] === models[1]?.[1] ? ' · Tied for first' : '')
+        : s.tokens !== null
+          ? 'Prompts by model'
+          : '',
       chart: <Models s={s} data={data} quiz={quiz} />,
     },
     Summary: {

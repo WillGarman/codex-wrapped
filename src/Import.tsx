@@ -39,64 +39,49 @@ const how = [
   [
     'Which activity counts?',
     <>
-      We count local prompts in the selected calendar year, using this device’s time zone. Streaks
-      count consecutive days with prompts. Projects are distinct working folders. Tool calls include
-      subagent activity. Token totals include cached input when recorded.
+      We count prompts from the selected year. A streak is a run of days with at least one prompt.
+      Each working folder counts as a project. Tool calls include subagent activity. Token totals
+      include cached input when recorded.
     </>,
   ],
   [
     'How are top prompts ranked?',
     <>
-      We count recorded main agent tokens for turns with one user prompt, including cached input. We
-      skip ambiguous turns and separate subagent threads. Open a sessions folder to reveal short
-      excerpts on your device. Summary files omit the text.
+      We rank single-prompt turns by main agent tokens, including cached input. Only session folders
+      include prompt text.
     </>,
   ],
   [
     'How are subagents counted?',
     <>
-      We count each confirmed child thread once. “Most at once” counts overlapping subagent turns
-      within one session. The token split uses recorded usage only. Other includes internal or
-      unidentified threads. Missing logs can lower the totals. Older reports may show agent calls
-      instead, including requests without a recorded result.
+      Each confirmed subagent counts once. “Most at once” counts overlapping turns in one session.
+      “Other” covers internal or unidentified threads. Older reports may show requests instead of
+      confirmed spawns.
     </>,
   ],
   [
     'How are agent hours counted?',
     <>
-      We add the recorded time for each agent, including waits during a turn. If two agents run for
-      one hour together, that counts as two hours. Gaps between turns are excluded. The workday
-      comparison uses eight hours per day. Reports without timing data skip this chapter.
+      Two agents running together for an hour count as two hours. We include waits during a turn and
+      skip gaps between turns. One workday is eight hours.
     </>,
   ],
   [
     'Does this include every Codex chat?',
     <>
-      Only the history available in the files you choose. Cloud-only chats, removed logs, or
-      sessions on other devices may be missing. The skill also checks archived sessions. Missing
-      model names appear as “Other.”
+      Only chats in the files you select. The skill also checks archived sessions. Missing model
+      names appear as “Other.”
     </>,
   ],
   [
     'Why does the browser say “upload”?',
-    <>
-      Some browsers use that label whenever a page opens a folder. This site reads your files on
-      your device. Select only your Codex sessions folder or a year inside it.
-    </>,
+    <>That’s the browser’s label for folder access. Your files stay on your device.</>,
   ],
   [
     'Can I use my phone?',
-    <>
-      Yes. Run the skill on your computer and transfer the summary JSON to your phone. Then choose
-      the JSON file on this page. The demo and share cards work on mobile too.
-    </>,
+    <>Run the skill on your computer, send the summary JSON to your phone and open it here.</>,
   ],
-  [
-    'Is this made by OpenAI?',
-    <>
-      Codex Wrapped is a free, independent project. You don’t need to sign in or provide an API key.
-    </>,
-  ],
+  ['Is this made by OpenAI?', <>No. Codex Wrapped is an independent project.</>],
 ] as const
 export function Panel({
   children,
@@ -269,10 +254,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     body = (
       <>
         <h2>How it works</h2>
-        <p>
-          Open a local sessions folder or a summary from the Codex skill. The browser calculates
-          your totals and draws the charts on this device.
-        </p>
+        <p>Open your sessions folder or import a summary from the Codex skill.</p>
         <div className="faqs">
           {how.map(([q, a]) => (
             <details name="faq" key={q}>
@@ -296,26 +278,22 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         <div className="brief">
           <h3>On this site</h3>
           <p>
-            Your browser reads the files you pick and calculates totals in memory. No sessions,
-            prompts or reports are uploaded. Up to three prompt excerpts stay in memory for the
-            optional reveal. Reload to clear the recap.
+            Your files stay on this device. Reload to clear your recap and any prompt excerpts from
+            memory.
           </p>
           <h3>Page views</h3>
           <p>
-            We use Vercel Web Analytics to count visits to the landing page. We exclude shared cards
-            and URL parameters. We don’t track your imports, answers or recap activity.
+            Vercel Web Analytics counts landing page visits. We exclude URL parameters, shared
+            cards, imports, answers and recap activity.
           </p>
           <h3>Using the skill</h3>
           <p>
-            The exporter reads local sessions and writes a summary file on your computer. Codex sees
-            the summary when it previews your totals. The optional agents see aggregate stats only.
-            Keep your original files private.
+            The skill saves a summary on your computer. Codex and its agents see aggregate stats.
           </p>
           <h3>Sharing</h3>
           <p>
-            Anyone with a card link can read the totals on it. The stats are encoded in the link
-            after the #, without prompts, paths, account details or daily history. Shared cards are
-            self-reported.
+            Anyone with the link can read the exact totals. Links exclude prompt text, file paths,
+            account details and daily history.
           </p>
         </div>
         <button className="primary fill" onClick={close}>
@@ -361,7 +339,6 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     body = (
       <>
         <h2 tabIndex={-1}>{opponent ? 'Compare activity' : 'Your ' + r.year + ' recap'}</h2>
-        <p>Only you can see these numbers until you share them.</p>
         {opponent ? (
           <table className="compare">
             <thead>
@@ -456,13 +433,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
             }}
           />
         </div>
-        <p>
-          {opponent
-            ? 'Choose your local data to compare with the shared ' +
-              opponent.year +
-              ' card. Your results stay private.'
-            : 'Choose a folder or import a summary from the Codex skill.'}
-        </p>
+        {opponent && <p>Compare your activity with the {opponent.year} card.</p>}
         <div className="tabs">
           {(['folder', 'skill'] as const).map((t) => (
             <button
@@ -479,20 +450,18 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         </div>
         {method === 'folder' ? (
           <>
-            <p className="stepdesc">Select the sessions folder or the {year} folder inside it.</p>
             <div className="path">
               <code>{pathForDevice()}</code>
               <Copy value={pathForDevice()} />
             </div>
             <p className="small">
               {/iPhone|Android|iPad/i.test(navigator.userAgent)
-                ? 'On a phone, import the summary JSON from the desktop skill instead.'
+                ? 'On mobile, import a summary from the desktop skill.'
                 : /Windows/i.test(navigator.userAgent)
-                  ? 'Paste this path in the folder picker’s address bar.'
+                  ? 'Paste this path in the address bar.'
                   : /Macintosh/i.test(navigator.userAgent)
-                    ? 'In the folder picker, press ⇧⌘G and paste this path.'
-                    : 'On Linux, press Ctrl+H to show hidden folders.'}{' '}
-              If your browser says “Upload,” the files still stay here.
+                    ? 'Press ⇧⌘G in the picker and paste this path.'
+                    : 'Press Ctrl+H to show hidden folders.'}
             </p>
             <button className="primary fill" onClick={() => folder.current?.click()}>
               <FolderOpen size={19} /> Choose sessions folder
@@ -511,15 +480,14 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
                 Move <code>codex-wrapped</code> into <code>~/.agents/skills/</code> and restart
                 Codex.
               </li>
-              <li>Paste this in Codex for a five-agent recap.</li>
+              <li>Paste this in Codex.</li>
             </ol>
             <div className="path prompt">
               <code>{cmd}</code>
               <Copy value={cmd} />
             </div>
             <p className="small">
-              The skill gives Codex and its agents aggregate stats. Raw sessions stay local. Drop
-              the JSON from Downloads here.
+              Codex and its agents see aggregate stats. Drop the JSON from Downloads here.
             </p>
           </>
         )}
@@ -537,7 +505,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           </div>
         )}
         <div className="panelFoot">
-          <LockKeyhole size={13} /> Processed locally{' '}
+          <LockKeyhole size={13} /> Files stay local
           <button onClick={() => play()}>
             View example <ArrowRight size={14} />
           </button>

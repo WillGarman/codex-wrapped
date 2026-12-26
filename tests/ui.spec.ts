@@ -231,7 +231,7 @@ test('cancels an in-progress import and can retry', async ({ page }) => {
 test('opens the demo, navigates chapters, and closes it with the keyboard', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'View example' }).click()
-  await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
+  const promptTotal = await page.getByRole('heading', { name: /prompts/i }).innerText()
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Play story' })).toBeVisible()
 
@@ -248,7 +248,11 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
   await page.getByRole('button', { name: 'Go to Models' }).click()
   await expect(page.getByRole('heading', { name: /Which model/ })).toBeVisible()
   await page.getByRole('button', { name: 'Show answer' }).click()
-  await expect(page.locator('.chapterTitle')).toContainText('tokens across all models')
+  const topCount = await page.locator('.modelList > div').first().getAttribute('title')
+  await expect(page.locator('.chapterTitle p')).toHaveText(
+    topCount!.split(' ')[0] + ' of ' + promptTotal,
+  )
+  await expect(page.locator('.modelList .calendarHint')).toHaveCount(0)
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('heading', { name: /workdays/ })).toBeVisible()
   await expect(page.locator('.runtimeChart dd')).toHaveCount(2)
@@ -358,9 +362,12 @@ test('the sample year uses a factual summary and shows the counts behind each ch
   await expect(page.locator('.calendar svg > g')).toHaveCount(365)
   await page.getByRole('button', { name: 'Go to Peak month' }).click()
   await page.getByRole('button', { name: 'Show answer' }).click()
+  await expect(page.locator('.calendarHint')).toBeEmpty()
   await page.locator('.columns > div').first().hover()
   await expect(page.locator('.calendarHint')).toContainText('January')
   await page.getByRole('button', { name: 'Go to Peak hour' }).click()
+  await expect(page.locator('.chapterTitle p')).toHaveText(/^Busiest hour · [\d,]+ prompts$/)
+  await expect(page.locator('.calendarHint')).toBeEmpty()
   await page.locator('.columns > div').nth(13).hover()
   await expect(page.locator('.calendarHint')).toContainText('1 PM – 2 PM')
   await page.getByRole('button', { name: 'Go to Summary' }).click()
@@ -572,7 +579,7 @@ test('the opening counts up and the streak ignites in date order', async ({ page
   await page.clock.fastForward(1900)
   expect(await count()).toBeGreaterThan(mid)
   await expect(camera).toHaveAttribute('viewBox', '0 0 900 316')
-  await expect(page.locator('.calendarHint')).toContainText('busiest day')
+  await expect(page.locator('.calendarHint')).toHaveText('Busiest day · Nov 3 · 38 prompts')
 
   await page.keyboard.press('ArrowRight')
   const orangeDates = () =>
@@ -607,7 +614,7 @@ test('the opening counts up and the streak ignites in date order', async ({ page
   await page.keyboard.press('ArrowLeft')
   await page.clock.fastForward(1200)
   expect(await orangeDates()).toEqual([])
-  await expect(page.locator('.calendarHint')).toContainText('busiest day')
+  await expect(page.locator('.calendarHint')).toContainText('Busiest day')
 })
 
 test('the original calendar cells unfold and return, including interrupted motion', async ({
@@ -767,7 +774,8 @@ test('agent hours build separately and become eight-hour days, including a parti
   await click('Go to Runtime')
   await expect(page.getByRole('heading')).toHaveText('1.5 workdays')
   await expect(page.locator('.runtimeChart dd')).toHaveText(['10h 00m', '2h 00m'])
-  await expect(page.locator('.runtimeNote')).toContainText('Parallel agents count separately')
+  await expect(page.locator('.runtimeNote')).toHaveCount(0)
+  await expect(page.locator('.runtime .chapterTitle p')).toHaveText('12h 00m · 8 hours a day')
   await expect(page.locator('.emptyDay')).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeInViewport()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -808,6 +816,24 @@ test('only the production landing page queues a single page view', async ({ page
   expect(queued.views).toEqual([['pageview', { route: '/', path: '/' }]])
   expect(queued.filtered).toEqual({ type: 'pageview', url: origin + '/' })
   expect(queued.event).toBeNull()
+})
+
+test('keeps explanations in help and the file picker', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.hero')).toHaveText('Your year in Codex Open sessions View example', {
+    useInnerText: true,
+  })
+  await page.getByRole('button', { name: 'How it works' }).click()
+  const help = page.getByRole('dialog')
+  await help.getByText('How are agent hours counted?').click()
+  await expect(help.getByText(/Two agents running together/)).toBeVisible()
+  await help.getByRole('button', { name: 'Open sessions' }).click()
+  await expect(page.getByText('Files stay local')).toBeVisible()
+  await help.getByRole('button', { name: 'View example' }).click()
+  await expect(page.locator('.chapterTitle p')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Go to Streak' }).click()
+  await expect(page.locator('.chapterTitle p')).toHaveCount(0)
+  await expect(page.locator('.calendarHint')).toHaveText('Jan 12 – Jan 27')
 })
 
 test('landing keys preview the selected example year and return focus to the same key', async ({

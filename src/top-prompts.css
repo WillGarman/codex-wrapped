@@ -195,10 +195,6 @@
   .promptChapter .chapterTitle {
     min-height: 96px;
   }
-  .promptChapter .chapterTitle p {
-    font-size: 14px;
-    margin-top: 9px;
-  }
 }
 @media (max-height: 720px) {
   .tap:has(.promptChapter) {
@@ -209,5 +205,13 @@
   }
   .promptChapter .promptTools {
     margin-top: 12px;
+  }
+}
+@media (max-height: 610px) {
+  .promptChapter .chapterTitle {
+    min-height: 76px;
+  }
+  .promptRow {
+    min-height: 64px;
   }
 }

@@ -333,7 +333,6 @@ export function animateCalendar({
   svg.dataset.motion = mode
   const area = svg.parentElement!
   area.dataset.motion = mode
-  delete area.dataset.waiting
   const startingGuides = Number(guides.getAttribute('opacity') ?? 0)
   let id = 0,
     lastTotal = -1,
@@ -433,8 +432,6 @@ export function animateCalendar({
             : lastLit === 0
               ? '1 day'
               : number(lastLit + 1) + ' days in a row'
-        if (lastLit < 0) area.dataset.waiting = ''
-        else delete area.dataset.waiting
       }
       hint.textContent =
         lastLit > 0 ? date(run[0].key) + ' – ' + date(run[lastLit].key) : date(run[0].key)
@@ -445,7 +442,6 @@ export function animateCalendar({
       hint.textContent = hintText
       delete svg.dataset.motion
       delete area.dataset.motion
-      delete area.dataset.waiting
       if (count && !streak) count.textContent = number(prompts)
     } else id = requestAnimationFrame(update)
   }

@@ -90,7 +90,6 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
                 ? 'Your top prompt'
                 : 'Your top ' + rows.length + ' prompts'}
           </h2>
-          {!asking && <p>Main agent tokens per turn, including cached input</p>}
         </div>
       </div>
       <ol className={'promptList' + (asking ? '' : ' ranked')} ref={list}>
@@ -165,7 +164,7 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
             {pickedRank === 1 ? 'You got it' : 'Your pick ranked #' + pickedRank}
           </span>
         ) : !excerpts ? (
-          <span className="verdict">Open a sessions folder to see prompt text.</span>
+          <span className="verdict">Open sessions to see prompt text.</span>
         ) : null}
       </div>
     </article>

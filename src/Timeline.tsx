@@ -205,11 +205,13 @@ export function Timeline({
           className="calendarHint"
           title={values[hover === null && picked >= 0 ? picked : active].toLocaleString('en-US')}
         >
-          {hover !== null || picked < 0
+          {hover !== null
             ? summary(active)
-            : picked === winner
-              ? 'You got it'
-              : 'You picked ' + summary(picked)}
+            : picked < 0
+              ? null
+              : picked === winner
+                ? 'You got it'
+                : 'You picked ' + summary(picked)}
         </div>
       )}
     </div>

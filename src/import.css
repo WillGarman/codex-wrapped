@@ -88,11 +88,6 @@
   gap: 12px;
   margin-top: 14px;
 }
-.panel .stepdesc {
-  margin: 18px 0 10px;
-  color: var(--ink);
-  font-weight: 500;
-}
 .path {
   gap: 12px;
   background: white;
@@ -224,6 +219,7 @@ kbd {
   margin-top: 8px;
 }
 .statGrid {
+  margin-top: 20px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1px;
@@ -325,6 +321,7 @@ kbd {
   }
 }
 .compare {
+  margin-top: 20px;
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;

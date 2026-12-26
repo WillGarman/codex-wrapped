@@ -152,10 +152,7 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
           <h2>{visitor ? 'A year in Codex' : 'Share your recap'}</h2>
           {visitor ? (
             <>
-              <p>
-                See how your year compares. Open your local activity for a side-by-side look. Only
-                you can see the comparison.
-              </p>
+              <p>Compare your year privately.</p>
               <button className="primary" onClick={create}>
                 Open sessions <ArrowRight size={19} />
               </button>
@@ -232,7 +229,7 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
                 />
               )}
               <p className="privacyNote" role="status">
-                {note || 'Anyone with the link can see the exact totals.'}
+                {note || 'Anyone with the link can see your totals.'}
               </p>
               <div className="lastRow">
                 <button onClick={replay}>

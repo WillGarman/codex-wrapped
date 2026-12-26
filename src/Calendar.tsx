@@ -120,7 +120,7 @@ export function Calendar({
     ? first === end
       ? day(days[first].key)
       : day(days[first].key) + ' – ' + day(days[end].key)
-    : day(peakDay) + ' · ' + prompts(max) + ' on your busiest day'
+    : 'Busiest day · ' + day(peakDay) + ' · ' + prompts(max)
 
   useLayoutEffect(() => {
     select(null)
