@@ -18,7 +18,7 @@ The **Runtime** chapter stacks recorded main agent and subagent time, then group
 
 ## Data boundaries
 
-- The production site serves static files. No accounts, cookies, application backend, analytics or third-party assets are required. The production content security policy blocks network connections from app code.
+- The site serves static files and needs no account. On codexwrapped.com, Vercel Web Analytics counts the initial landing page view. It receives the root URL without query parameters. Card links, imports, answers and recap navigation are excluded. The production content security policy allows connections only to the page view endpoint. Local builds and previews skip analytics.
 - The browser worker returns normalized statistics and, separately, up to three short excerpts held in memory. Excerpts are hidden by default and excluded from reports, cards and links. They may contain private details, so check your screen before revealing them. The Node exporter uses the same collector, reads active and archived sessions and never overwrites its output.
 - The optional skill shows the aggregate summary to Codex. Its parallel review mode gives five reviewers selected statistics. The standalone browser flow needs no agents or model access.
 - Card links contain a versioned array of numbers in the URL fragment. They include the exact numbers behind the displayed metrics, never hourly or daily records. They are public to anyone who receives them, can be edited and cannot be revoked. No server stores a leaderboard.

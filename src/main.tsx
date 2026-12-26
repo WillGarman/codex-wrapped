@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Analytics } from '@vercel/analytics/react'
 import './base.css'
 import { Landing, currentYear, type ModalName, type PreviewChapter } from './Landing'
 import { ImportPanel } from './Import'
@@ -200,4 +201,26 @@ function App() {
     </>
   )
 }
-createRoot(document.querySelector('#root')!).render(<App />)
+
+// Decide once, before a card or recap can navigate back to the landing page.
+const landingVisit =
+  import.meta.env.PROD &&
+  location.origin === 'https://codexwrapped.com' &&
+  location.pathname === '/' &&
+  !location.hash
+
+createRoot(document.querySelector('#root')!).render(
+  <>
+    <App />
+    {landingVisit && (
+      <Analytics
+        route="/"
+        path="/"
+        viewEndpoint="/_vercel/insights/view"
+        beforeSend={({ type }) =>
+          type === 'pageview' ? { type, url: location.origin + '/' } : null
+        }
+      />
+    )}
+  </>,
+)

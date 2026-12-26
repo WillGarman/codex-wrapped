@@ -26,6 +26,11 @@ const test = base.extend<{ localNetwork: void }>({
           await route.abort()
           return
         }
+        // Keep synthetic visits out of the dashboard, even when testing production.
+        if (request.url() === 'https://codexwrapped.com/_vercel/insights/script.js') {
+          await route.fulfill({ contentType: 'application/javascript', body: '' })
+          return
+        }
         await route.continue()
       })
       await context.routeWebSocket('**/*', async (socket) => {
@@ -316,6 +321,7 @@ test('exports and opens the shared card without exposing detailed history', asyn
   const visitor = await context.newPage()
   await visitor.goto(url)
   await expect(visitor.getByRole('heading', { name: 'A year in Codex' })).toBeVisible()
+  await expect(visitor.locator('script[data-sdkn]')).toHaveCount(0)
   await expect(visitor.locator('canvas')).toHaveAttribute('height', '1920')
   await visitor.getByRole('button', { name: 'Open sessions' }).click()
   await expect(visitor.getByRole('dialog')).toBeVisible()
@@ -772,6 +778,36 @@ test('agent hours build separately and become eight-hour days, including a parti
   await expect(h).toHaveText('12h 00m')
   await expect(h).toHaveText('1.5 workdays')
   await expect(page.locator('.runtime .chapterTitle p')).toContainText('8 hours a day')
+})
+
+test('only the production landing page queues a single page view', async ({ page }) => {
+  await page.goto('/?source=example')
+  await page.getByRole('button', { name: 'Privacy' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Vercel Web Analytics')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'View example' }).click()
+  await page.getByRole('button', { name: 'Close story' }).click()
+  await expect(page.getByRole('button', { name: 'View example' })).toBeVisible()
+
+  const live = origin === 'https://codexwrapped.com'
+  const script = page.locator('script[data-sdkn]')
+  await expect(script).toHaveCount(live ? 1 : 0)
+  if (!live) return
+  await expect(script).toHaveAttribute('data-disable-auto-track', '1')
+  // The empty script response leaves the SDK queue intact for inspection.
+  const queued = await page.evaluate(() => {
+    const filter = window.vaq?.find(([name]) => name === 'beforeSend')?.[1]
+    if (typeof filter !== 'function') throw new Error('Missing analytics filter')
+    const url = location.href + '#card=private'
+    return {
+      views: window.vaq?.filter(([name]) => name === 'pageview'),
+      filtered: filter({ type: 'pageview', url }),
+      event: filter({ type: 'event', url }),
+    }
+  })
+  expect(queued.views).toEqual([['pageview', { route: '/', path: '/' }]])
+  expect(queued.filtered).toEqual({ type: 'pageview', url: origin + '/' })
+  expect(queued.event).toBeNull()
 })
 
 test('landing keys preview the selected example year and return focus to the same key', async ({

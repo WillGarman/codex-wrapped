@@ -80,9 +80,8 @@ const how = [
   [
     'Why does the browser say “upload”?',
     <>
-      Some browsers use that label whenever a page opens a folder. This site reads the files
-      locally, with no analytics or data server. Select only your Codex sessions folder or a year
-      inside it.
+      Some browsers use that label whenever a page opens a folder. This site reads your files on
+      your device. Select only your Codex sessions folder or a year inside it.
     </>,
   ],
   [
@@ -298,9 +297,13 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           <h3>On this site</h3>
           <p>
             Your browser reads the files you pick and calculates totals in memory. No sessions,
-            prompts or reports are uploaded. There are no tracking scripts or accounts. The host,
-            Vercel, receives normal page requests. When you open local sessions, up to three prompt
-            excerpts stay in memory for the optional reveal. Reload to clear the recap.
+            prompts or reports are uploaded. Up to three prompt excerpts stay in memory for the
+            optional reveal. Reload to clear the recap.
+          </p>
+          <h3>Page views</h3>
+          <p>
+            We use Vercel Web Analytics to count visits to the landing page. We exclude shared cards
+            and URL parameters. We don’t track your imports, answers or recap activity.
           </p>
           <h3>Using the skill</h3>
           <p>
