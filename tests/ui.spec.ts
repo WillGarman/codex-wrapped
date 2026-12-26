@@ -192,14 +192,27 @@ test('the hosted skill gives one copyable prompt for the selected year', async (
       },
     })
   })
-  await page.getByRole('button', { name: 'Open sessions' }).click()
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
   const panel = page.getByRole('dialog')
-  await panel.getByRole('button', { name: 'Codex skill' }).click()
+  await expect(panel.getByRole('button', { name: 'Choose folder' })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(panel.getByRole('heading')).toHaveText([
+    'Your Wrapped',
+    'Use your sessions folder',
+    'Paste into Codex',
+  ])
+  await expect(panel.locator('.importOption .primary')).toHaveText('Choose folder')
+  await panel.getByRole('button', { name: 'Copy folder path' }).click()
+  const folderPath = (await page.evaluate(() => /Windows/i.test(navigator.userAgent)))
+    ? '%USERPROFILE%\\.codex\\sessions'
+    : '~/.codex/sessions'
+  await expect(page.locator('body')).toHaveAttribute('data-copied', folderPath)
   const copy = panel.getByRole('button', { name: 'Copy prompt' })
   const prompt = (year: number) =>
     `Build my ${year} Codex Wrapped locally using https://codexwrapped.com/skill.md`
-  await expect(panel.locator('code')).toHaveText(prompt(currentYear))
-  await expect(panel.getByText(/download|install|import summary/i)).toHaveCount(0)
+  await expect(panel.locator('.prompt code')).toHaveText(prompt(currentYear))
+  await expect(panel.getByText(/download|install|codex skill/i)).toHaveCount(0)
   await expect(copy).toBeInViewport({ ratio: 1 })
   await copy.click()
   await expect(copy).toHaveText('Copied')
@@ -214,8 +227,7 @@ test('the hosted skill gives one copyable prompt for the selected year', async (
   await copy.click()
   await expect(copy).toHaveText('Copy selected text')
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(prompt(2025))
-  await panel.getByRole('button', { name: 'Local folder' }).click()
-  await expect(panel.getByRole('button', { name: 'Choose sessions folder' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Choose folder' })).toBeVisible()
 })
 
 test('the skill returns a standalone recap with offline replay and share controls', async ({
@@ -275,10 +287,10 @@ test('imports a sessions directory locally and previews the selected year', asyn
     const sessions = join(temp, 'sessions')
     await writeSessionFolder(sessions)
     await page.goto('/')
-    await page.getByRole('button', { name: 'Open sessions' }).click()
-    await selectFile(page, 'Choose sessions folder', sessions)
+    await page.getByRole('button', { name: 'See my Wrapped' }).click()
+    await selectFile(page, 'Choose folder', sessions)
 
-    const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+    const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
     await expect(dialog.getByRole('heading', { name: `Your ${currentYear} recap` })).toBeVisible()
     const stats = dialog.locator('.statGrid > div')
     await expect(stats.filter({ has: page.getByText('Prompts', { exact: true }) })).toHaveText(
@@ -311,14 +323,14 @@ test('reports invalid JSON and allows a valid summary to be selected afterward',
   page,
 }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sessions' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
-  await selectFile(page, 'Import summary JSON', summaryFile({ ...summary, version: 2 }))
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
+  await selectFile(page, 'Import JSON', summaryFile({ ...summary, version: 2 }))
   await expect(dialog.getByRole('alert')).toContainText(
     'Choose a valid Codex Wrapped aggregate JSON report.',
   )
 
-  await selectFile(page, 'Import summary JSON', summaryFile())
+  await selectFile(page, 'Import JSON', summaryFile())
   await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'View recap' }).click()
@@ -342,15 +354,15 @@ test('cancels an in-progress import and can retry', async ({ page }) => {
     }
   })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sessions' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
-  await selectFile(page, 'Import summary JSON', summaryFile())
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
+  await selectFile(page, 'Import JSON', summaryFile())
   await expect(dialog.getByRole('heading', { name: 'Reading sessions' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Open sessions' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Your Wrapped' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 
-  await selectFile(page, 'Import summary JSON', summaryFile())
+  await selectFile(page, 'Import JSON', summaryFile())
   await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
 })
 
@@ -398,8 +410,8 @@ test('keeps the landing page, import dialog, and demo controls inside a narrow p
       .toBeLessThanOrEqual(320)
   await checkPageWidth()
 
-  await page.getByRole('button', { name: 'Open sessions' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
   await expect(dialog).toBeInViewport({ ratio: 1 })
   await checkPageWidth()
   await page.keyboard.press('Escape')
@@ -470,13 +482,12 @@ test('exports and opens the shared card without exposing detailed history', asyn
     'content',
     url + '/x.png',
   )
-  await visitor.getByRole('button', { name: 'Open sessions' }).click()
+  await visitor.getByRole('button', { name: 'Compare my year' }).click()
   await expect(visitor.getByRole('dialog')).toBeVisible()
-  await visitor.getByRole('button', { name: 'Codex skill' }).click()
-  await expect(visitor.getByRole('dialog').locator('code')).toHaveText(
+  await expect(visitor.getByRole('dialog').locator('.prompt code')).toHaveText(
     'Export my 2026 Codex Wrapped as a local JSON summary using https://codexwrapped.com/skill.md',
   )
-  await selectFile(visitor, 'Import summary JSON', summaryFile())
+  await selectFile(visitor, 'Import JSON', summaryFile())
   await expect(visitor.getByRole('heading', { name: 'Compare activity' })).toBeVisible()
   await expect(visitor.getByRole('table')).toContainText('You · 2025')
   await expect(visitor.getByRole('table')).toContainText('Example · 2026')
@@ -487,7 +498,7 @@ test('exports and opens the shared card without exposing detailed history', asyn
 
 test('Escape dismisses only the open year selector before the import dialog', async ({ page }) => {
   await page.goto('/')
-  const start = page.getByRole('button', { name: 'Open sessions' })
+  const start = page.getByRole('button', { name: 'See my Wrapped' })
   await start.click()
   const popup = page.getByRole('dialog')
   const year = popup.getByRole('button', { name: 'Year 2026' })
@@ -531,7 +542,7 @@ test('shares confirmed agents, compares only those metrics and preserves missing
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 320, height: 667 })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sessions' }).click()
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
   const swarm = {
     spawned: 17,
     maxInSession: 4,
@@ -540,7 +551,7 @@ test('shares confirmed agents, compares only those metrics and preserves missing
     subagentTokens: 570,
     otherTokens: 20,
   }
-  await selectFile(page, 'Import summary JSON', summaryFile({ ...summary, swarm }))
+  await selectFile(page, 'Import JSON', summaryFile({ ...summary, swarm }))
   await page.getByRole('button', { name: 'View recap' }).click()
   await advanceTo(page, 'Agents')
   await expect(page.getByRole('heading', { name: '17 subagents spawned' })).toBeVisible()
@@ -564,10 +575,10 @@ test('shares confirmed agents, compares only those metrics and preserves missing
   const visitor = await context.newPage()
   await visitor.goto(url)
   await expect(visitor.locator('canvas')).toHaveAttribute('aria-label', /17 subagents spawned/)
-  await visitor.getByRole('button', { name: 'Open sessions' }).click()
+  await visitor.getByRole('button', { name: 'Compare my year' }).click()
   await selectFile(
     visitor,
-    'Import summary JSON',
+    'Import JSON',
     summaryFile({
       ...summary,
       swarm: {
@@ -650,10 +661,10 @@ test('month and model guesses reveal real answers, stay local and survive back n
 test('a prompt-only history asks a prompt question and credits tied months', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await page.goto('/')
-  await click('Open sessions')
+  await click('See my Wrapped')
   await selectFile(
     page,
-    'Import summary JSON',
+    'Import JSON',
     summaryFile({ ...summary, days: { '2025-03-21': 3, '2025-04-10': 3, '2025-05-11': 1 } }),
   )
   await click('View recap')
@@ -673,10 +684,10 @@ test('the imported token month wins even when prompts peak in a different month'
 }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await page.goto('/')
-  await click('Open sessions')
+  await click('See my Wrapped')
   await selectFile(
     page,
-    'Import summary JSON',
+    'Import JSON',
     summaryFile({ ...summary, monthlyTokens: [0, 300, 100, 500, 0, 0, 0, 0, 0, 0, 0, 0] }),
   )
   await click('View recap')
@@ -855,7 +866,7 @@ test('the guide rotates independently and has a direct source link', async ({ pa
     'https://github.com/WillGarman/codex-wrapped',
   )
   await expect(section.getByRole('button', { name: /^(Back|Next)$/ })).toHaveCount(0)
-  await expect(section.locator('h2')).toHaveText('Just for this tab', { timeout: 11500 })
+  await expect(section.locator('h2')).toHaveText('Open your recap', { timeout: 11500 })
   await section.getByRole('button', { name: 'Pause explanation' }).click()
   await expect(section.locator('.guideSteps i')).toHaveCSS('animation-play-state', 'paused')
   await section.getByRole('button', { name: 'Share just the stats' }).click()
@@ -914,8 +925,8 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
     )
   }
   await page.goto('/')
-  await click('Open sessions')
-  await selectFile(page, 'Import summary JSON', {
+  await click('See my Wrapped')
+  await selectFile(page, 'Import JSON', {
     name: 'rollout-synthetic.jsonl',
     mimeType: 'application/x-ndjson',
     buffer: Buffer.from(lines.join('\n')),
@@ -952,8 +963,8 @@ test('a summary shows counts without excerpts or a quiz, and missing rankings om
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await page.goto('/')
   const load = async (body: unknown) => {
-    await click('Open sessions')
-    await selectFile(page, 'Import summary JSON', summaryFile(body))
+    await click('See my Wrapped')
+    await selectFile(page, 'Import JSON', summaryFile(body))
     await click('View recap')
   }
   await load(summary)
@@ -978,10 +989,10 @@ test('agent hours build separately and become eight-hour days, including a parti
   await page.setViewportSize({ width: 375, height: 720 })
   await page.goto('/')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
-  await click('Open sessions')
+  await click('See my Wrapped')
   await selectFile(
     page,
-    'Import summary JSON',
+    'Import JSON',
     summaryFile({ ...summary, runtime: { mainMs: 10 * 3600000, subagentMs: 2 * 3600000 } }),
   )
   await click('View recap')
@@ -1034,7 +1045,7 @@ test('only the production landing page queues a single page view', async ({ page
 
 test('keeps explanations in help and the file picker', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.hero')).toHaveText('Your year in Codex Open sessions View example', {
+  await expect(page.locator('.hero')).toHaveText('Your year in Codex See my Wrapped View example', {
     useInnerText: true,
   })
   await page.getByRole('button', { name: 'Scroll to how it works', exact: true }).click()
@@ -1043,9 +1054,11 @@ test('keeps explanations in help and the file picker', async ({ page }) => {
   const help = page.getByRole('dialog')
   await help.getByText('How are agent hours counted?').click()
   await expect(help.getByText(/Two agents running together/)).toBeVisible()
-  await help.getByRole('button', { name: 'Open sessions' }).click()
+  await help.getByRole('button', { name: 'See my Wrapped' }).click()
   await expect(help.getByText('Files stay local')).toBeVisible()
-  await help.getByRole('button', { name: 'View example' }).click()
+  await expect(help.getByRole('button', { name: 'Copy prompt' })).toBeVisible()
+  await help.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'View example' }).click()
   await expect(page.locator('.chapterTitle p')).toHaveCount(0)
   await advanceTo(page, 'Streak')
   await expect(page.locator('.chapterTitle p')).toHaveCount(0)
@@ -1074,7 +1087,7 @@ test('landing keys preview the selected example year and return focus to the sam
   }
   const start = page.getByRole('button', { name: 'Start your recap' })
   await start.click()
-  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+  const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Year 2025' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -1086,6 +1099,21 @@ test.describe('mobile landing', () => {
     viewport: { width: 320, height: 568 },
     isMobile: true,
     hasTouch: true,
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+  })
+  test('shows the prompt first on a phone without desktop folder shortcuts', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'See my Wrapped' }).tap()
+    const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
+    await expect(dialog.locator('.importOption button')).toHaveText([
+      'Copy prompt',
+      'Choose sessions folder',
+    ])
+    await expect(dialog.locator('.importOption .primary')).toHaveText('Copy prompt')
+    await expect(dialog.getByRole('button', { name: 'Copy folder path' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Import JSON' })).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Copy prompt' })).toBeInViewport({ ratio: 1 })
   })
   test('the landing keyboard fits narrow screens and accepts taps', async ({ page: p }) => {
     await p.goto('/')
@@ -1096,7 +1124,7 @@ test.describe('mobile landing', () => {
     await expect(p.locator('.runtime')).toBeVisible()
     await p.getByRole('button', { name: 'Codex Wrapped home' }).tap()
     await p.getByRole('button', { name: 'Start your recap' }).tap()
-    await expect(p.getByRole('dialog', { name: 'Open sessions' })).toBeVisible()
+    await expect(p.getByRole('dialog', { name: 'Your Wrapped' })).toBeVisible()
   })
 })
 
@@ -1397,8 +1425,8 @@ test('the story respects reduced motion and uses imported dates by default', asy
   await expect(page.locator('.calendar > svg')).toHaveAttribute('viewBox', '0 0 900 316')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open sessions' }).click()
-  await selectFile(page, 'Import summary JSON', summaryFile())
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
+  await selectFile(page, 'Import JSON', summaryFile())
   await page.getByRole('button', { name: 'View recap' }).click()
   await expect(page.locator('.theater header > *')).toHaveText(['Codex Wrapped', 'Share'])
   await expect(page.locator('.storyLine')).toContainText('March 8.')

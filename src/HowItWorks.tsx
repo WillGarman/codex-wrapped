@@ -7,11 +7,11 @@ import './guide.css'
 const steps = [
   {
     title: 'Your files stay local',
-    text: 'Choose your Codex sessions folder. Your browser reads the files without uploading them or saving a copy.',
+    text: 'Choose your sessions folder or paste a prompt into Codex. Your session files stay on your computer.',
   },
   {
-    title: 'Just for this tab',
-    text: 'Your browser builds the charts in memory. Reload the page or close the tab to clear your recap.',
+    title: 'Open your recap',
+    text: 'The folder option builds your recap in this tab. The prompt gives you a file to replay offline.',
   },
   {
     title: 'Share just the stats',

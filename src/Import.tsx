@@ -69,8 +69,8 @@ const how = [
   [
     'Does this include every Codex chat?',
     <>
-      Only chats in the files you select. The skill also checks archived sessions. Missing model
-      names appear as “Other.”
+      The folder option only reads the files you select. The prompt also includes archived sessions.
+      Missing model names appear as “Other.”
     </>,
   ],
   [
@@ -80,8 +80,7 @@ const how = [
   [
     'Can I use my phone?',
     <>
-      Paste the skill prompt into Codex on your computer. You can also import a summary JSON on your
-      phone.
+      Paste the prompt into Codex on your computer. You can open a saved JSON summary on your phone.
     </>,
   ],
   ['Is this made by OpenAI?', <>No. Codex Wrapped is an independent project.</>],
@@ -128,7 +127,9 @@ export function Panel({
     </dialog>
   )
 }
-function CopyBlock({ value, prompt = false }: { value: string; prompt?: boolean }) {
+function CopyBlock({ value, mode }: { value: string; mode: 'path' | 'prompt' | 'mobilePrompt' }) {
+  const prompt = mode !== 'path'
+  const mobile = mode === 'mobilePrompt'
   const text = useRef<HTMLElement>(null)
   const [status, setStatus] = useState('')
   useEffect(() => {
@@ -152,22 +153,30 @@ function CopyBlock({ value, prompt = false }: { value: string; prompt?: boolean 
   }
   const button = (
     <button
-      className={prompt ? 'primary fill' : 'copy'}
-      aria-label={prompt ? 'Copy prompt' : 'Copy to clipboard'}
+      className={mobile ? 'primary fill' : prompt ? 'secondary copyPrompt' : 'copy'}
+      aria-label={prompt ? 'Copy prompt' : 'Copy folder path'}
       onClick={copy}
     >
-      {status === 'Copied' ? <Check size={17} /> : <Copy size={17} />}
+      {status === 'Copied' ? <Check size={16} /> : <Copy size={16} />}
       <span role="status">{status || (prompt ? 'Copy prompt' : '')}</span>
     </button>
   )
-  return (
-    <>
-      <div className={prompt ? 'path prompt' : 'path'}>
+  if (!prompt)
+    return (
+      <div className="path">
         <code ref={text}>{value}</code>
-        {!prompt && button}
+        {button}
       </div>
-      {prompt && button}
-    </>
+    )
+  return (
+    <div className="prompt">
+      <div className="promptHeading">
+        <h3>{mobile ? 'Paste into Codex on your computer' : 'Paste into Codex'}</h3>
+        {!mobile && button}
+      </div>
+      <code ref={text}>{value}</code>
+      {mobile && button}
+    </div>
   )
 }
 function pathForDevice() {
@@ -176,7 +185,6 @@ function pathForDevice() {
     : '~/.codex/sessions'
 }
 export function ImportPanel({ name, year, change, open, close, play, files, opponent }: Props) {
-  const [method, setMethod] = useState<'folder' | 'skill'>('folder')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState<ImportResult | null>(null)
@@ -217,9 +225,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     return () => abort.current?.abort()
   }, [files])
   useEffect(() => {
-    if (result || progress === 0 || error)
+    if (name === 'start')
       document.querySelector<HTMLElement>('.panel h2')?.focus({ preventScroll: true })
-  }, [result, progress === 0, error])
+  }, [name, result, progress === 0, error])
   const cmd = opponent
     ? `Export my ${year} Codex Wrapped as a local JSON summary using https://codexwrapped.com/skill.md`
     : `Build my ${year} Codex Wrapped locally using https://codexwrapped.com/skill.md`
@@ -231,7 +239,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         ref={folder}
         multiple
         {...{ webkitdirectory: '' }}
-        aria-label="Open sessions folder"
+        aria-label="Sessions folder"
         onChange={(e) => {
           void start(Array.from(e.target.files ?? []))
           e.target.value = ''
@@ -250,6 +258,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
       />
     </>
   )
+  const title = opponent ? 'Compare activity' : 'Your Wrapped'
   let body: ReactNode
   if (name === 'help')
     body = (
@@ -268,7 +277,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           ))}
         </div>
         <button className="primary fill" onClick={() => open('start')}>
-          Open sessions <ArrowRight size={18} />
+          See my Wrapped <ArrowRight size={18} />
         </button>
       </>
     )
@@ -287,10 +296,10 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
             Vercel Web Analytics counts landing page visits. We exclude URL parameters, shared
             cards, imports, answers and recap activity.
           </p>
-          <h3>Using the skill</h3>
+          <h3>Using the prompt</h3>
           <p>
-            The skill saves an offline recap on your computer. Codex sees the output path and
-            totals. The file contains aggregate stats and excludes prompt text.
+            Codex saves an offline recap on your computer. Codex sees the output path and totals.
+            The file contains aggregate stats and excludes prompt text.
           </p>
           <h3>Sharing</h3>
           <p>
@@ -423,11 +432,49 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         </button>
       </>
     )
-  } else
+  } else {
+    const mobile =
+      /iPhone|Android|iPad/i.test(navigator.userAgent) ||
+      (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    const folderOption = (
+      <div className="importOption">
+        {!mobile && (
+          <>
+            <h3>Use your sessions folder</h3>
+            <CopyBlock value={pathForDevice()} mode="path" />
+            <p>
+              {/Windows/i.test(navigator.userAgent) ? (
+                'Paste this path in the folder picker’s address bar.'
+              ) : /Macintosh/i.test(navigator.userAgent) ? (
+                <>
+                  In the picker, press <kbd>⇧⌘G</kbd> and paste this path.
+                </>
+              ) : (
+                <>
+                  In the picker, press <kbd>Ctrl+H</kbd> to show hidden folders.
+                </>
+              )}
+            </p>
+          </>
+        )}
+        <button
+          className={mobile ? 'secondary fill' : 'primary fill'}
+          onClick={() => folder.current?.click()}
+        >
+          <FolderOpen size={18} /> {mobile ? 'Choose sessions folder' : 'Choose folder'}
+        </button>
+      </div>
+    )
+    const promptOption = (
+      <div className="importOption">
+        <CopyBlock key={cmd} value={cmd} mode={mobile ? 'mobilePrompt' : 'prompt'} />
+        {opponent && <p>Import the JSON here to compare with the {opponent.year} card.</p>}
+      </div>
+    )
     body = (
       <>
         <div className="panelTitle">
-          <h2 tabIndex={-1}>Open sessions</h2>
+          <h2 tabIndex={-1}>{title}</h2>
           <YearSelect
             year={year}
             change={(v) => {
@@ -436,53 +483,10 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
             }}
           />
         </div>
-        {opponent && <p>Compare your activity with the {opponent.year} card.</p>}
-        <div className="tabs">
-          {(['folder', 'skill'] as const).map((t) => (
-            <button
-              key={t}
-              aria-pressed={method === t}
-              onClick={() => {
-                setMethod(t)
-                setError('')
-              }}
-            >
-              {t === 'folder' ? 'Local folder' : 'Codex skill'}
-            </button>
-          ))}
-        </div>
-        {method === 'folder' ? (
-          <>
-            <CopyBlock value={pathForDevice()} />
-            <p className="small">
-              {/iPhone|Android|iPad/i.test(navigator.userAgent)
-                ? 'On mobile, import a summary or use the Codex skill on your computer.'
-                : /Windows/i.test(navigator.userAgent)
-                  ? 'Paste this path in the address bar.'
-                  : /Macintosh/i.test(navigator.userAgent)
-                    ? 'Press ⇧⌘G in the picker and paste this path.'
-                    : 'Press Ctrl+H to show hidden folders.'}
-            </p>
-            <button className="primary fill" onClick={() => folder.current?.click()}>
-              <FolderOpen size={19} /> Choose sessions folder
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="skillHint">
-              {opponent
-                ? 'Paste this into Codex, then import the JSON here.'
-                : 'Paste this into Codex on your computer.'}
-            </p>
-            <CopyBlock key={cmd} value={cmd} prompt />
-          </>
-        )}
+        {mobile ? promptOption : folderOption}
+        <div className="orDivider">or</div>
+        {mobile ? folderOption : promptOption}
         {picker}
-        {(method === 'folder' || opponent) && (
-          <button className="fileBtn" onClick={() => single.current?.click()}>
-            <FileJson size={17} /> Import summary JSON
-          </button>
-        )}
         {error && (
           <div className="warning" role="alert">
             {error}
@@ -490,15 +494,16 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         )}
         <div className="panelFoot">
           <LockKeyhole size={13} /> Files stay local
-          <button onClick={() => play()}>
-            View example <ArrowRight size={14} />
+          <button onClick={() => single.current?.click()}>
+            <FileJson size={14} /> Import JSON
           </button>
         </div>
       </>
     )
+  }
   return (
     <Panel
-      label={name === 'start' ? 'Open sessions' : name === 'help' ? 'How it works' : 'Privacy'}
+      label={name === 'start' ? title : name === 'help' ? 'How it works' : 'Privacy'}
       close={close}
     >
       {body}

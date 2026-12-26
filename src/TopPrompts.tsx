@@ -162,7 +162,7 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
             {pickedRank === 1 ? 'You got it' : 'Your pick ranked #' + pickedRank}
           </span>
         ) : !excerpts ? (
-          <span className="verdict">Open sessions to see prompt text.</span>
+          <span className="verdict">Choose your sessions folder to see prompt text.</span>
         ) : null}
       </div>
     </article>

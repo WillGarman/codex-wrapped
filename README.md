@@ -6,14 +6,14 @@
 
 ## Use it
 
-Choose a year and click **Open sessions**.
+Choose a year and click **See my Wrapped**.
 
-- **Local folder** reads your sessions in the browser. Choose the sessions folder in your Codex home, usually `~/.codex/sessions`.
-- **[Codex skill](docs/skill.md)** gives you one prompt to paste into Codex on your computer. Codex returns a local HTML file with the full interactive recap. This includes archived sessions and requires Node.js 20 or later.
+- Select **Choose folder** and open `~/.codex/sessions` to view your recap in this browser.
+- Select **[Copy prompt](docs/skill.md)** and paste it into Codex on your computer. Codex returns a local HTML file with the full interactive recap. This includes archived sessions and requires Node.js 20 or later.
 
-You can also run the [standalone exporter](docs/collector.md). Open a shared card and select **Open sessions** to compare two recaps locally using a folder or JSON summary. The demo uses synthetic data.
+You can also run the [standalone exporter](docs/collector.md). Open a shared card and select **Compare my year** to compare two recaps locally using a folder or JSON summary. The demo uses synthetic data.
 
-Select a number on the landing page to preview prompts, streaks, subagents or runtime for the selected year. The blue key opens the session picker. Scroll down to **How it works** for a rotating three-part guide. The guide pauses off screen and with reduced motion, and you can select a step directly.
+Select a number on the landing page to preview prompts, streaks, subagents or runtime for the selected year. The blue key opens the same two options as **See my Wrapped**. Scroll down to **How it works** for a rotating three-part guide. The guide pauses off screen and with reduced motion, and you can select a step directly.
 
 Each chapter opens with a short introduction when the data supports one. Tap or click the right half of the screen to skip the introduction or advance from a result. Tap the left half to go back. The arrow keys work too. On a question, pick an answer to reveal the result. Each card stays open until you move on. Tapping right on the last result opens the share page. Swipe the card or choose a layout, then pick a color and format. **Share** opens the device share sheet when available and otherwise copies a link. **Save image** downloads a PNG. Going back returns to the same chapter. Guesses stay in the current story and never appear in a share card.
 

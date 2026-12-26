@@ -1,6 +1,6 @@
 import { Brand } from './Brand'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Check, FolderOpen, ArrowRight, Play } from 'lucide-react'
+import { ChevronDown, Check, ArrowRight, Play } from 'lucide-react'
 import { HowItWorks } from './HowItWorks'
 import { drawKeys, keyWidth, keyHeight, keyPosition } from './keys'
 export const currentYear = new Date().getFullYear()
@@ -31,7 +31,11 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
         className="yearBtn"
         aria-expanded={open}
         aria-label={'Year ' + year}
-        onClick={() => set(!open)}
+        onClick={(event) => {
+          // Safari does not focus buttons on click. Keep Escape in the year menu.
+          event.currentTarget.focus({ preventScroll: true })
+          set(!open)
+        }}
       >
         {year}
         <ChevronDown size={15} strokeWidth={1.8} />
@@ -41,6 +45,7 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
           {years.map((y) => (
             <button
               key={y}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 set(false)
                 change(y)
@@ -205,8 +210,7 @@ export function Landing({
           <h1>Your year in Codex</h1>
           <div className="ctas">
             <button className="primary" onClick={() => open('start')}>
-              <FolderOpen size={18} strokeWidth={1.8} />
-              Open sessions
+              See my Wrapped <ArrowRight size={18} />
             </button>
             <button className="secondary" onClick={() => play()}>
               <Play size={15} strokeWidth={2} />

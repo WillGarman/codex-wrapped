@@ -135,9 +135,9 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
           <h2>{visitor ? 'A year in Codex' : 'Share your recap'}</h2>
           {visitor ? (
             <>
-              <p>Compare your year privately.</p>
+              <p>Your comparison stays private.</p>
               <button className="primary" onClick={create}>
-                Open sessions <ArrowRight size={19} />
+                Compare my year <ArrowRight size={19} />
               </button>
             </>
           ) : (
@@ -189,7 +189,7 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
                 </button>
                 {card.demo && (
                   <button onClick={create}>
-                    Open sessions <ArrowRight size={15} />
+                    See my Wrapped <ArrowRight size={15} />
                   </button>
                 )}
               </div>

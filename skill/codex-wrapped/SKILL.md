@@ -25,8 +25,8 @@ On Windows use `node .\wrap.mjs --year 2026 --out "$HOME\Downloads\codex-wrapped
 
 ## Deliver
 
-On success, link directly to the local file and include the year. The HTML contains the complete animated recap and opens offline in a browser. It needs no import. For JSON only, tell the user to drop it on https://codexwrapped.com. Surface any incomplete-data warning. Do not publish the file or create a public link.
+On success, link directly to the local file and include the year. The HTML contains the complete animated recap and opens offline in a browser. It needs no import. For JSON only, tell the user to select **Import JSON** in the comparison window or drop it on https://codexwrapped.com. Surface any incomplete-data warning. Do not publish the file or create a public link.
 
-If the computer lacks local history or Node, point to **Open sessions → Local folder** at https://codexwrapped.com on the computer with the sessions. If a year has no prompts, report that and suggest another year. Do not substitute demo data.
+If the computer lacks local history or Node, point to **See my Wrapped → Choose folder** at https://codexwrapped.com on the computer with the sessions. If a year has no prompts, report that and suggest another year. Do not substitute demo data.
 
 If the user separately requests interpretation, use only the aggregate JSON. If they explicitly request parallel reviewers, give each reviewer only the required totals. Never share logs, prompt excerpts, paths or identifiers with reviewers.

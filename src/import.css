@@ -18,29 +18,28 @@
   backdrop-filter: blur(3px);
 }
 .panelBody {
-  padding: 36px 34px 29px;
+  padding: 30px 34px 29px;
   position: relative;
 }
 .panel .close {
   position: absolute;
-  right: 12px;
-  top: 14px;
-  border-color: #c7c7c2;
+  right: 13px;
+  top: 16px;
   width: 32px;
   height: 32px;
 }
 .panel .close:hover {
-  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .panel h2 {
   font-size: 28px;
+  padding-right: 15px;
   letter-spacing: -0.043em;
 }
 .panelTitle,
 .panelFoot,
 .panelFoot button,
-.fileBtn,
 .path,
 .copy {
   display: flex;
@@ -58,47 +57,87 @@
   margin: 13px 0 18px;
   letter-spacing: -0.01em;
 }
-.tabs {
-  display: flex;
-  background: #f3f3f5;
-  border-radius: 14px;
-  padding: 4px;
-  margin: 22px 0;
-  gap: 3px;
+.panel:has(.panelTitle) {
+  width: min(calc(100% - 26px), 472px);
 }
-.tabs button {
-  padding: 12px 4px;
-  flex: 1;
+.panelBody:has(.panelTitle) {
+  padding: 26px 28px 14px;
+}
+.panelTitle {
+  gap: 10px;
+  padding-right: 36px;
+}
+.panel .panelTitle h2 {
+  font-size: 24px;
+  font-weight: 580;
+  padding: 0;
+}
+.panelBody:has(.panelTitle) .close {
+  top: 24px;
+  right: 20px;
+  color: var(--muted);
+}
+.panelTitle + .importOption {
+  margin-top: 24px;
+}
+.importOption h3 {
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.panel .importOption p {
+  color: #616167;
   font-size: 14px;
-  font-weight: 540;
-  letter-spacing: -0.02em;
-  border-radius: 11px;
+  letter-spacing: -0.018em;
+  margin: 9px 0 0;
+  text-wrap: pretty;
 }
-.tabs button[aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 3px #0002;
+.importOption kbd {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #f3f3f5;
+  color: var(--ink);
+  font: 510 12px var(--type);
+  white-space: nowrap;
 }
-.tabs button:hover {
-  color: var(--blue);
+.orDivider {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 20px 0 13px;
+}
+.orDivider::before,
+.orDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 .fill {
   width: 100%;
   height: 46px;
   font-size: 15px;
-  gap: 12px;
+  gap: 9px;
   margin-top: 14px;
 }
+.importOption .fill:first-child {
+  margin-top: 0;
+}
 .path {
-  gap: 12px;
-  background: white;
-  border: 1px solid #cecec9;
+  gap: 8px;
+  background: #f5f5f6;
   border-radius: 12px;
-  padding: 12px 13px 12px 16px;
+  margin-top: 12px;
+  padding: 3px 5px 3px 16px;
 }
 .copy {
-  gap: 6px;
   position: relative;
-  padding: 4px;
+  padding: 12px;
+  border-radius: 10px;
 }
 .copy span:not(:empty) {
   position: absolute;
@@ -111,26 +150,35 @@
   white-space: nowrap;
 }
 .copy:hover {
-  color: var(--blue);
+  background: var(--line);
 }
 code,
 kbd {
   font: 400 0.9em/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
-.panel p.small {
-  font-size: 13px;
-  color: #616165;
-  margin: 11px 0 16px;
+.promptHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
-.fileBtn {
-  justify-content: center;
+.copyPrompt {
+  font-size: 14px;
   gap: 7px;
-  margin: 18px auto 0;
-  font-weight: 530;
-  font-size: 15px;
+  padding-inline: 14px;
+  height: 38px;
 }
-.fileBtn:hover,
+.prompt code {
+  display: block;
+  margin-top: 8px;
+  user-select: all;
+  color: #58585e;
+  font: 425 13.5px/1.48 var(--type);
+  letter-spacing: -0.016em;
+  text-wrap: balance;
+}
 .textbtn:hover,
 .panelFoot button:hover {
   color: var(--blue);
@@ -139,15 +187,16 @@ kbd {
   gap: 6px;
   justify-content: flex-start;
   border-top: 1px solid var(--line);
-  padding-top: 20px;
+  padding-top: 10px;
   margin-top: 24px;
   font-size: 13px;
   color: var(--muted);
 }
 .panelFoot button {
   margin-left: auto;
-  font-weight: 540;
-  color: var(--ink);
+  min-height: 38px;
+  font-weight: 480;
+  color: #626268;
   gap: 6px;
 }
 .panel .warning,
@@ -159,20 +208,6 @@ kbd {
   background: #ffebe1;
   margin: 16px 0 0;
   border-radius: 10px;
-}
-.panel .skillHint {
-  margin: 0 0 14px;
-  color: var(--ink);
-}
-.path.prompt {
-  padding: 15px 16px;
-  border-color: var(--line);
-  background: #fafafa;
-}
-.prompt code {
-  user-select: all;
-  font: 450 15px/1.5 var(--type);
-  letter-spacing: -0.02em;
 }
 .faqs {
   border-top: 1px solid var(--line);
@@ -233,9 +268,10 @@ kbd {
 .statGrid b {
   font: 535 clamp(22px, 7vw, 32px) var(--type);
   letter-spacing: -0.05em;
-  color: var(--blue);
+  color: var(--ink);
 }
 .statGrid span {
+  color: var(--muted);
   font-size: 13px;
   margin-top: 4px;
 }
@@ -255,7 +291,7 @@ kbd {
 }
 
 .reading h2 {
-  margin-top: 24px;
+  margin-top: 0;
 }
 .reading progress {
   width: 100%;
@@ -286,30 +322,67 @@ kbd {
 }
 @media (max-width: 520px) {
   .panelBody {
-    padding: 29px 20px 22px;
+    padding: 30px 20px 22px;
   }
-  .panel h2 {
-    font-size: 22px;
+  .panelBody:has(.panelTitle) {
+    padding: 22px 20px 12px;
   }
   .panel .close {
-    top: 14px;
+    top: 10px;
+    right: 8px;
+  }
+  .panelBody:has(.panelTitle) .close {
+    top: 18px;
     right: 12px;
   }
-  .panel .yearBtn {
-    padding: 6px 9px;
-    gap: 6px;
+  .panelTitle {
+    gap: 8px;
+    padding-right: 32px;
+  }
+  .panelTitle .yearBtn {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .panel h2,
+  .panel .panelTitle h2 {
+    font-size: 21px;
   }
   .panel p {
     font-size: 14px;
   }
   .panelFoot {
     font-size: 12px;
+    margin-top: 18px;
   }
-  .tabs {
-    margin: 17px 0;
+  .orDivider {
+    margin: 16px 0;
   }
-  .path:not(.prompt) code {
+  .importOption h3 {
+    font-size: clamp(15px, 4.5vw, 16px);
+  }
+  .copyPrompt {
+    padding-inline: clamp(8px, 5vw - 8px, 12px);
     font-size: 13px;
+    gap: 6px;
+  }
+  .path {
+    padding-left: 12px;
+    gap: 4px;
+  }
+  .path code {
+    font-size: clamp(11px, 3.5vw, 13px);
+  }
+}
+@media (max-height: 620px) {
+  .panelTitle + .importOption,
+  .panelFoot {
+    margin-top: 15px;
+  }
+  .orDivider {
+    margin: 13px 0;
+  }
+  .panelFoot {
+    padding-top: 6px;
   }
 }
 .compare {
@@ -355,52 +428,5 @@ kbd {
   }
   .statGrid span {
     font-size: 12px;
-  }
-}
-
-.panelTitle {
-  justify-content: flex-start;
-  gap: 12px;
-  padding-right: 22px;
-}
-.panelTitle .year {
-  margin-left: 0;
-}
-.panel .close {
-  right: 13px;
-  top: 16px;
-}
-.panelBody {
-  padding-top: 30px;
-}
-.panel .reading h2 {
-  margin-top: 0;
-}
-.panel h2 {
-  padding-right: 15px;
-}
-.panelTitle h2 {
-  padding-right: 0;
-}
-.statGrid b {
-  color: var(--ink);
-}
-.statGrid span {
-  color: var(--muted);
-}
-@media (max-width: 520px) {
-  .panelTitle {
-    gap: 8px;
-  }
-  .panelTitle .yearBtn {
-    font-size: 12px;
-    padding: 5px 8px;
-  }
-  .panel h2 {
-    font-size: 21px;
-  }
-  .panel .close {
-    top: 10px;
-    right: 8px;
   }
 }
