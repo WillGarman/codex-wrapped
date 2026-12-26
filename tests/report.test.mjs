@@ -91,3 +91,15 @@ test('agent summaries are numeric only and partition the exact total', () => {
   const old = normalize(fixture());
   assert.equal(old.swarm, undefined);
 });
+
+test('monthly tokens are optional and match the full year exactly',()=>{
+  const old=normalize(fixture());
+  assert.equal(old.monthlyTokens,undefined);
+  const report=demo(2025);
+  assert.equal(report.monthlyTokens.length,12);
+  assert.equal(report.monthlyTokens.reduce((sum,n)=>sum+n),report.tokens);
+  for (const monthlyTokens of [null,[],Array(12).fill(0),Array(12).fill(-1),Array(12).fill('secret'),{source:'private'}]) {
+    assert.throws(()=>normalize({...report,monthlyTokens}));
+  }
+  assert.throws(()=>normalize({...old,monthlyTokens:Array(12).fill(0)}));
+});

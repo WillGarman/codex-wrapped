@@ -91,6 +91,7 @@ test("deduplicates archive copies, user events, tools, and mirrored token totals
   hours[15] = 2;
   assert.deepEqual(report, {
     version: 1, year, sessions: 1, prompts: 3, projects: 1, tools: 2, agents: 1, tokens: 30,
+    monthlyTokens: [0,0,0,30,0,0,0,0,0,0,0,0],
     days: { "2026-04-07": 3 }, hours, models: { Other: 2, "gpt-6.2-sol": 1 },
   });
   assert.ok(!JSON.stringify(report).includes(privateText));
@@ -405,4 +406,38 @@ test("parent evidence identifies a child when its own header has no source", () 
   assert.equal(report.tools, 1);
   assert.equal(report.swarm.spawned, 1);
   assert.equal(report.swarm.subagentTokens, 12);
+});
+
+test("monthly totals follow local time across turns, mirrors, copies and subagents", () => {
+  const c = createCollector(year);
+  const jan = new Date(year, 0, 31, 23, 59).toISOString();
+  const feb = new Date(year, 1, 1, 0, 1).toISOString();
+  const mixed = [
+    meta("root", { source: "cli" }, jan),
+    event("task_started", {turn_id:"a"}, jan),
+    event("user_message", {}, jan),
+    entry("token_usage_record", {turn_id:"a",response_id:"r",usage:{total_tokens:240}},jan),
+    snapshot(240,240,feb),
+    snapshot(310,70,feb),
+    entry("token_usage_record", {turn_id:"a",response_id:"r",usage:{total_tokens:240}},feb)
+  ];
+  read(c,mixed);
+  read(c,mixed);
+  read(c,[meta("child",{source:"subagent",session_id:"root"},feb),snapshot(30,30,feb)]);
+  const report=c.result();
+  assert.deepEqual(report.monthlyTokens,[240,100,0,0,0,0,0,0,0,0,0,0]);
+  assert.equal(report.tokens,340);
+  assert.equal(createCollector(year).result().monthlyTokens,undefined);
+});
+
+test("monthly reconciliation keeps the larger source when snapshots span several records",()=>{
+  const c=createCollector(year);
+  read(c,[
+    meta("main",{source:"cli"}),
+    entry("token_usage_record",{usage:{total_tokens:10}}),
+    entry("token_usage_record",{usage:{total_tokens:20}}),
+    snapshot(40,40,afternoon),
+  ]);
+  assert.equal(c.result().monthlyTokens[3],40);
+  assert.equal(c.result().tokens,40);
 });

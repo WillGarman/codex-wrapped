@@ -237,7 +237,9 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
     'step',
   )
   await page.getByRole('button', { name: 'Go to Models' }).click()
-  await expect(page.getByRole('heading', { name: 'tokens' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Which model/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await expect(page.locator('.chapterTitle')).toContainText('tokens across all models')
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('heading', { name: 'subagents spawned' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -342,6 +344,7 @@ test('the sample year uses a factual summary and shows the counts behind each ch
   await expect(page.getByText('Example · 2025')).toBeVisible()
   await expect(page.locator('.calendar svg > g')).toHaveCount(365)
   await page.getByRole('button', { name: 'Go to Peak month' }).click()
+  await page.getByRole('button', { name: 'Show answer' }).click()
   await page.locator('.columns > div').first().hover()
   await expect(page.locator('.calendarHint')).toContainText('January')
   await page.getByRole('button', { name: 'Go to Peak hour' }).click()
@@ -427,7 +430,7 @@ test('raised tiles keep a fixed footprint for the whole animation', async ({ pag
   const inspect = () =>
     page.locator('.calendar svg > g').evaluateAll((groups) =>
       groups.map((g) => {
-        const cap = g.lastElementChild!
+        const cap = g.querySelector('.cap')!
         return [g.getAttribute('transform'), cap.getAttribute('d'), cap.getAttribute('transform')]
       }),
     )
@@ -442,4 +445,111 @@ test('raised tiles keep a fixed footprint for the whole animation', async ({ pag
     expect(sample.some((row, i) => row[2] !== end[i][2])).toBe(true)
   }
   expect(start.some((row, i) => row[2] !== mid[i][2])).toBe(true)
+})
+
+test('month and model guesses reveal real answers, stay local and survive back navigation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 667 })
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await page.goto('/')
+  await click('View example')
+  await click('Go to Peak month')
+  await expect(page.getByRole('heading')).toContainText('most tokens')
+  await expect(page.locator('.guessKey')).toHaveCount(12)
+  await expect(page.locator('.columns i')).toHaveCount(0)
+  await expect(page.locator('.reveal')).toBeInViewport()
+  await click('December')
+  await expect(page.getByRole('heading')).toHaveText('January')
+  await expect(page.locator('.calendarHint')).toContainText('You picked December')
+  await expect(page.locator('.columns i')).toHaveCount(12)
+  await click('Next')
+  await expect(page.locator('.columns i')).toHaveCount(24)
+  await page.locator('.columns > div').last().hover()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.calendarHint')).toContainText('You picked December')
+  await click('Go to Models')
+  await expect(page.locator('.reveal')).toBeInViewport()
+  await click('gpt-5.4')
+  await expect(page.locator('.calendarHint')).toHaveText('You got it')
+  await expect(page.getByRole('heading')).toHaveText('gpt-5.4')
+  await expect(page.locator('.modelList')).toContainText('68%')
+  expect(new URL(page.url()).hash).toBe('')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('a prompt-only history asks a prompt question and credits tied months', async ({ page }) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await page.goto('/')
+  await click('Open sessions')
+  await selectFile(
+    page,
+    'Import summary JSON',
+    summaryFile({ ...summary, days: { '2025-03-21': 3, '2025-04-10': 3, '2025-05-11': 1 } }),
+  )
+  await click('View recap')
+  await click('Go to Peak month')
+  await expect(page.getByRole('heading')).toContainText('most prompts')
+  await click('April')
+  await expect(page.getByRole('heading')).toHaveText('April')
+  await expect(page.locator('.calendarHint')).toHaveText('You got it')
+  await expect(page.locator('.chapterTitle')).toContainText('Tied')
+  await click('Go to Models')
+  await expect(page.getByRole('heading')).toHaveText('900 tokens')
+  await expect(page.locator('.guessKey')).toHaveCount(0)
+})
+
+test('the imported token month wins even when prompts peak in a different month', async ({
+  page,
+}) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await page.goto('/')
+  await click('Open sessions')
+  await selectFile(
+    page,
+    'Import summary JSON',
+    summaryFile({ ...summary, monthlyTokens: [0, 300, 100, 500, 0, 0, 0, 0, 0, 0, 0, 0] }),
+  )
+  await click('View recap')
+  await click('Go to Peak month')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading')).toHaveText('April')
+  await expect(page.locator('.chapterTitle')).toContainText('500 tokens')
+  await expect(page.locator('.calendarHint')).not.toContainText('picked')
+})
+
+test('the original calendar cells unfold and return, including interrupted motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
+  await page.getByRole('button', { name: 'Pause story' }).click()
+  const day = await page.locator('.runDay').first().elementHandle()
+  const scale = () => day!.evaluate((el) => (el as SVGGraphicsElement).getCTM()!.a)
+  const start = await scale()
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(580)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(scale).toBeGreaterThan(start * 2)
+  await expect(page.locator('.runDay text')).toHaveCount(16)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(scale).toBeCloseTo(start)
+  expect(await day!.evaluate((el) => el.isConnected)).toBe(true)
+})
+
+test('autoplay waits at a question and resumes for a full chapter after the reveal', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
+  await page.getByRole('button', { name: 'Play story' }).click()
+  await page.getByRole('button', { name: 'Go to Peak month' }).click()
+  await page.waitForTimeout(7050)
+  await expect(page.getByRole('heading')).toContainText('most tokens')
+  await page.getByRole('button', { name: 'January', exact: true }).click()
+  await expect(page.locator('.calendarHint')).toHaveText('You got it')
+  await expect(page.getByRole('button', { name: 'Pause story' })).toBeVisible()
+  await expect(page.getByRole('heading')).toHaveText('10 PM', { timeout: 8500 })
 })

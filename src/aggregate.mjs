@@ -92,25 +92,31 @@ function sortedRecord(entries) {
   )
 }
 
-function tokenTotal(legacy, responses) {
-  const remaining = new Map()
-  let oldTotal = 0
-  let newTotal = 0
-  let shared = 0
-  for (const amount of legacy) {
-    oldTotal = add(oldTotal, amount)
-    if (amount > 0) remaining.set(amount, (remaining.get(amount) ?? 0) + 1)
-  }
-  for (const amount of responses) {
+// Assign each reconciled amount to the month of its observation. For mirrored
+// entries, prefer the per-response timestamp over a delayed cumulative snapshot.
+function tallyUsage({ legacy, responses }, months) {
+  const copies = new Map()
+  let oldTotal = 0,
+    newTotal = 0
+  for (const { amount } of responses) {
     newTotal = add(newTotal, amount)
-    const matches = remaining.get(amount)
-    if (!matches) continue
-    remaining.set(amount, matches - 1)
-    shared = add(shared, amount)
+    if (amount > 0) copies.set(amount, (copies.get(amount) ?? 0) + 1)
   }
-  // Matching response amounts are mirrored records. Without a match, a skipped legacy
-  // snapshot may span several responses, so use the larger observed subtotal.
-  return shared > 0 ? add(oldTotal - shared, newTotal) : Math.max(oldTotal, newTotal)
+  const unmatched = legacy.filter(({ amount }) => {
+    oldTotal = add(oldTotal, amount)
+    const remaining = copies.get(amount)
+    if (!remaining) return true
+    copies.set(amount, remaining - 1)
+    return false
+  })
+  const matched = unmatched.length < legacy.length
+  // With no match a skipped snapshot may span several responses. Keep the
+  // larger observed stream, just as for the annual total.
+  function include(records) {
+    for (const { amount, month } of records) months[month] = add(months[month], amount)
+  }
+  if (matched || newTotal >= oldTotal) include(responses)
+  if (matched || oldTotal > newTotal) include(unmatched)
 }
 
 function summarizeFile(year, include) {
@@ -186,13 +192,13 @@ function summarizeFile(year, include) {
     calls.set(key, { spawn, time, outcome })
   }
 
-  function recordUsage(source, context, amount) {
+  function recordUsage(source, context, amount, time) {
     if (!usageByTurn.has(context)) usageByTurn.set(context, { legacy: [], responses: [] })
-    usageByTurn.get(context)[source].push(amount)
+    usageByTurn.get(context)[source].push({ amount, month: new Date(time).getMonth() })
     active = true
   }
 
-  function recordLegacyUsage(info, inYear, turnId) {
+  function recordLegacyUsage(info, time, turnId) {
     const snapshot = tokens(info?.total_token_usage)
     if (snapshot === undefined) return
     const last = tokens(info?.last_token_usage)
@@ -205,7 +211,7 @@ function summarizeFile(year, include) {
       delta = Math.min(last ?? 0, snapshot)
     }
     previousLegacyUsage = snapshot
-    if (inYear) recordUsage('legacy', getTurn(turnId), delta)
+    if (isInYear(time)) recordUsage('legacy', getTurn(turnId), delta, time)
   }
 
   function isInYear(time) {
@@ -283,7 +289,7 @@ function summarizeFile(year, include) {
       const id = identity(payload.response_id)
       if (inYear && amount !== undefined && (!id || !responseUsage.has(id))) {
         if (id) responseUsage.add(id)
-        recordUsage('responses', context, amount)
+        recordUsage('responses', context, amount, time)
       }
       return true
     }
@@ -342,7 +348,7 @@ function summarizeFile(year, include) {
         recordCall(identity(item.id), spawn, time, outcome)
       }
     } else if (payload.type === 'token_count') {
-      if (Number.isFinite(time)) recordLegacyUsage(payload.info, inYear, turnId)
+      if (Number.isFinite(time)) recordLegacyUsage(payload.info, time, turnId)
     } else if (payload.type === 'sub_agent_activity' && payload.kind === 'started') {
       recordActivity(payload.event_id, payload.agent_thread_id, time)
     } else if (toolEvents.has(payload.type)) {
@@ -405,10 +411,9 @@ function summarizeFile(year, include) {
       active ||= prompts > 0
       if (active && workspaces.size === 0 && sessionWorkspace) workspaces.add(sessionWorkspace)
     }
-    let total = null
-    for (const { legacy, responses } of usageByTurn.values()) {
-      total = add(total ?? 0, tokenTotal(legacy, responses))
-    }
+    const monthlyTokens = Array(12).fill(0)
+    for (const usage of usageByTurn.values()) tallyUsage(usage, monthlyTokens)
+    const total = usageByTurn.size ? monthlyTokens.reduce(add, 0) : null
     include(sessionId, {
       recognized,
       role,
@@ -426,6 +431,7 @@ function summarizeFile(year, include) {
       tools,
       agents,
       tokens: total,
+      monthlyTokens,
       session: active && !backgroundSession ? 1 : 0,
     })
   }
@@ -460,6 +466,7 @@ export function createCollector(year) {
     let tools = 0
     let agents = 0
     let tokens = null
+    const monthlyTokens = Array(12).fill(0)
     const projects = new Set()
     const days = new Map()
     const hours = Array(24).fill(0)
@@ -473,7 +480,12 @@ export function createCollector(year) {
     for (const [id, file] of files) {
       tools += file.tools
       agents += file.agents
-      if (file.tokens !== null) tokens = add(tokens ?? 0, file.tokens)
+      if (file.tokens !== null) {
+        tokens = add(tokens ?? 0, file.tokens)
+        file.monthlyTokens.forEach((value, i) => {
+          monthlyTokens[i] = add(monthlyTokens[i], value)
+        })
+      }
       if (children.has(id)) continue
       sessions += file.session
       prompts += file.prompts
@@ -497,6 +509,7 @@ export function createCollector(year) {
       tools,
       agents,
       tokens,
+      ...(tokens !== null && tokens < Number.MAX_SAFE_INTEGER ? { monthlyTokens } : {}),
       days: sortedRecord(days),
       hours,
       models: sortedRecord(models),

@@ -57,6 +57,7 @@ export function tokenParts(s: Swarm) {
 }
 
 export type Summary = {
+  monthlyTokens?: number[]
   swarm?: Swarm
   version: 1
   year: number
@@ -93,6 +94,7 @@ const fields = new Set([
   'tools',
   'agents',
   'tokens',
+  'monthlyTokens',
   'swarm',
   'days',
   'hours',
@@ -174,6 +176,14 @@ export function normalize(input: unknown): Summary {
   ) {
     throw new Error('Activity breakdowns do not match the prompt count.')
   }
+  let monthlyTokens: number[] | undefined
+  if (input.monthlyTokens !== undefined) {
+    if (!Array.isArray(input.monthlyTokens) || input.monthlyTokens.length !== 12)
+      throw new Error('Expected twelve monthly token totals.')
+    monthlyTokens = Array.from(input.monthlyTokens, (n) => count(n, Number.MAX_SAFE_INTEGER))
+    if (monthlyTokens.reduce((a, b) => a + b, 0) !== tokens)
+      throw new Error('Monthly token totals do not match the year.')
+  }
   const swarm = input.swarm === undefined ? undefined : readSwarm(input.swarm)
   if (swarm && swarmTotal(swarm) !== tokens)
     throw new Error('Agent breakdown does not match the token count.')
@@ -190,6 +200,7 @@ export function normalize(input: unknown): Summary {
     hours,
     models,
     ...(swarm ? { swarm } : {}),
+    ...(monthlyTokens ? { monthlyTokens } : {}),
   }
 }
 
@@ -264,6 +275,7 @@ export function demo(year: number): Summary {
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
   const days: Record<string, number> = {}
   const hours = Array<number>(24).fill(0)
+  const monthlyTokens = Array<number>(12).fill(0)
   const models: Record<string, number> = {
     'gpt-5.4': 0,
     'gpt-5.3-codex': 0,
@@ -296,7 +308,9 @@ export function demo(year: number): Summary {
     sessions += Math.max(1, Math.round(n / (3.5 + random() * 3)))
     tools += Math.round(n * (1.4 + random() * 2.5))
     agents += Math.round(n * (random() < 0.22 ? 0.9 : 0.19))
-    tokens += Math.round(n * (34_000 + random() * 52_000))
+    const usage = Math.round(n * (34_000 + random() * 52_000))
+    tokens += usage
+    monthlyTokens[month] += usage
     for (let i = 0; i < n; i++) {
       let pick = random() * weightTotal
       for (let h = 0; h < 24; h++) {
@@ -320,6 +334,7 @@ export function demo(year: number): Summary {
   }
   const mainTokens = agents ? Math.round(tokens * 0.41) : tokens
   return normalize({
+    monthlyTokens,
     ...(agents
       ? {
           swarm: {

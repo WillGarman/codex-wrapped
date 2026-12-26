@@ -1,185 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { Timeline, Reveal, hour, months, type Quiz } from './Timeline'
 import { ArrowLeft, ArrowRight, Play, Pause, X, Share } from 'lucide-react'
 import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
+import { Calendar } from './Calendar'
 import './story.css'
 
 const names = ['Prompts', 'Streak', 'Peak month', 'Peak hour', 'Agents', 'Models', 'Summary']
 const NUM = names.length
 const fmt = (n: number) => n.toLocaleString('en-US')
 const count = (n: number, label: string) => fmt(n) + ' ' + label + (n === 1 ? '' : 's')
-const months = Array.from({ length: 12 }, (_, i) =>
-  new Date(2026, i, 1).toLocaleDateString('en-US', { month: 'long' }),
-)
-const hour = (h: number) => (h % 12 || 12) + (h % 24 >= 12 ? ' PM' : ' AM')
-const day = (key: string) =>
-  new Date(key + 'T12:00Z').toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
-
-function calendar(s: Summary) {
-  const start = Date.UTC(s.year, 0, 1),
-    total = (Date.UTC(s.year + 1, 0, 1) - start) / 86400000
-  const offset = (new Date(start).getUTCDay() + 6) % 7
-  let best = 0,
-    run = 0,
-    end = 0
-  const days = Array.from({ length: total }, (_, i) => {
-    const key = new Date(start + i * 86400000).toISOString().slice(0, 10),
-      n = s.days[key] ?? 0
-    run = n ? run + 1 : 0
-    if (run > best) {
-      best = run
-      end = i
-    }
-    return { n, key, i, week: Math.floor((i + offset) / 7), row: (i + offset) % 7 }
-  })
-  return { days, first: end - best + 1, end }
-}
-// A single projection sets both the cell pitch and the face corners. Paint
-// nearer rows last, then the left neighbor, so no rear wall crosses a cap.
-const across = [15.55, -2.06]
-const along = [5.35, 13.7]
-const fillRatio = 0.846
-const [ux, uy] = across.map((v) => v * fillRatio)
-const [vx, vy] = along.map((v) => v * fillRatio)
-const cap = `M0 0 l${ux} ${uy} ${vx} ${vy} ${-ux} ${-uy} Z`
-const wall = (h: number) => `M0 0 l${vx} ${vy} ${ux} ${uy} v${-h} l${-ux} ${-uy} ${-vx} ${-vy} Z`
-const shade = (h: number) => `M0 0 l${vx} ${vy} v${-h} l${-vx} ${-vy} Z`
-
-function Calendar({ s, streak }: { s: Summary; streak: boolean }) {
-  const { days, first, end } = useMemo(() => calendar(s), [s])
-  const max = Math.max(1, ...Object.values(s.days))
-  const peakDay = useMemo(() => derive(s).peakDay, [s])
-  const surface = useRef<SVGSVGElement>(null)
-  const tiles = useMemo(
-    () =>
-      [...days]
-        .sort((a, b) => a.row - b.row || b.week - a.week)
-        .map((cell) => {
-          const { week, row, i, n } = cell
-          const strength = streak ? Number(i >= first && i <= end) : n / max
-          const height = 1.35 + (streak ? 14 * strength : 19 * strength)
-          const x = 20 + across[0] * week + along[0] * row,
-            y = 169 + across[1] * week + along[1] * row
-          return { ...cell, x, y, height, strength }
-        }),
-    [days, streak, first, end, max],
-  )
-  // Animate the extrusion, never scale the top face or move the footprint.
-  useLayoutEffect(() => {
-    const svg = surface.current!
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const cells = tiles.map(({ height, week, row }, k) => {
-      const [side, edge, top] = Array.from(svg.children[k].children)
-      return { side, edge, top, height, delay: week * 10 + row * 21, last: height }
-    })
-    let id = 0
-    const start = performance.now()
-    function frame(now: number) {
-      let pending = false
-      for (const cell of cells) {
-        const u = motion.matches ? 1 : Math.min(1, Math.max(0, (now - start - cell.delay) / 640))
-        const h = u === 1 ? cell.height : 1.35 + (cell.height - 1.35) * u * u * (3 - 2 * u)
-        if (u < 1) pending = true
-        if (cell.last === h) continue
-        cell.last = h
-        cell.side.setAttribute('d', wall(h))
-        cell.edge.setAttribute('d', shade(h))
-        cell.top.setAttribute('transform', 'translate(0 ' + -h + ')')
-      }
-      if (pending) id = requestAnimationFrame(frame)
-    }
-    frame(start)
-    return () => cancelAnimationFrame(id)
-  }, [tiles])
-  const [selected, select] = useState<number | null>(null)
-  const active = selected !== null ? days[selected] : undefined
-  return (
-    <div className="calendar">
-      <svg
-        viewBox="0 0 900 316"
-        ref={surface}
-        aria-label={streak ? 'Longest streak highlighted on calendar' : 'Prompts per day'}
-        role="img"
-        onMouseLeave={() => select(null)}
-        strokeLinejoin="round"
-      >
-        {tiles.map(({ n, key, x, y, i, height, strength }) => {
-          const color = strength ? Math.pow(strength, 0.64) : 0
-          const face =
-            selected === i
-              ? '#112a4d'
-              : strength
-                ? 'hsl(213 96% ' + (92 - 42 * color) + '%)'
-                : n
-                  ? '#c8d7eb'
-                  : '#eaf0f7'
-          const side = strength ? 'hsl(215 83% ' + (81 - 40 * color) + '%)' : '#d6e0ec'
-          return (
-            <g
-              key={key}
-              transform={'translate(' + x + ' ' + y + ')'}
-              onMouseEnter={() => select(i)}
-            >
-              <path d={wall(height)} fill={side} stroke="white" strokeWidth=".68" />
-              <path d={shade(height)} fill="#0e3d77" opacity=".19" />
-              <path
-                d={cap}
-                transform={'translate(0 ' + -height + ')'}
-                stroke="white"
-                strokeWidth=".66"
-                fill={face}
-              />
-            </g>
-          )
-        })}
-      </svg>
-      <div className="calendarHint">
-        {active
-          ? day(active.key) + ' · ' + count(active.n, 'prompt')
-          : streak
-            ? first === end
-              ? day(days[first].key)
-              : day(days[first].key) + ' – ' + day(days[end].key)
-            : day(peakDay) + ' · ' + count(max, 'prompt') + ' on your busiest day'}
-      </div>
-    </div>
-  )
-}
-function Timeline({ values, clock = false }: { values: number[]; clock?: boolean }) {
-  const [hover, set] = useState<number | null>(null)
-  const peak = Math.max(1, ...values),
-    active = hover ?? values.indexOf(peak)
-  const label = (i: number) => (clock ? hour(i) + ' – ' + hour(i + 1) : months[i])
-  return (
-    <div className="timeline" onMouseLeave={() => set(null)}>
-      <div className="columns">
-        {values.map((n, i) => (
-          <div
-            className={i === active ? 'emphasis' : ''}
-            key={i}
-            onMouseEnter={() => set(i)}
-            onTouchStart={() => set(i)}
-          >
-            <i
-              style={{
-                height: Math.max(1, (100 * n) / peak) + '%',
-                animationDelay: i * (clock ? 26 : 48) + 'ms',
-              }}
-            />
-            <span>{clock ? (i % 6 === 0 ? hour(i) : '') : months[i].slice(0, 3)}</span>
-          </div>
-        ))}
-      </div>
-      <div className="calendarHint">
-        {label(active)} · {count(values[active], 'prompt')}
-      </div>
-    </div>
-  )
-}
 function TokenSplit({ data }: { data: Swarm }) {
   const rows = tokenParts(data)
   if (rows.every((r) => r.value === null)) return null
@@ -261,30 +92,86 @@ function Agents({ data }: { data?: Swarm }) {
     </div>
   )
 }
-function Models({ s }: { s: Summary }) {
+function recapData(s: Summary) {
+  const d = derive(s)
+  const tokens = !!s.monthlyTokens?.some((n) => n > 0)
+  const monthly = tokens ? s.monthlyTokens! : d.months
+  const peak = Math.max(...monthly)
+  const models = Object.entries(s.models)
+    .filter(([, n]) => n > 0)
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  const options = models
+    .filter(([name]) => name !== 'Other')
+    .slice(0, 4)
+    .map(([name]) => name)
+    .sort()
+  const questions: Record<number, string> = {}
+  if (monthly.filter((n) => n > 0).length > 1 && monthly.some((n) => n !== peak))
+    questions[2] = tokens
+      ? 'When did you use the most tokens?'
+      : 'When did you send the most prompts?'
+  if (
+    options.length > 1 &&
+    models[0][1] > (s.models.Other ?? 0) &&
+    options.some((name) => s.models[name] < models[0][1])
+  )
+    questions[5] = 'Which model did you prompt most?'
+  return { d, tokens, monthly, peak, models, options, questions }
+}
+type RecapData = ReturnType<typeof recapData>
+
+function Models({ s, data, quiz }: { s: Summary; data: RecapData; quiz: Quiz }) {
+  const { models, options } = data
+  const { asking, guess, answer } = quiz
+  if (asking)
+    return (
+      <div className="modelQuiz">
+        <div className="modelKeys">
+          {options.map((name, i) => (
+            <button
+              key={name}
+              className="guessKey"
+              style={{ animationDelay: i * 50 + 'ms' }}
+              onClick={() => answer(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <Reveal answer={answer} />
+      </div>
+    )
+  const correct = guess && s.models[guess] === models[0][1]
   return (
     <div className="modelList">
-      {Object.entries(s.models)
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([name, n], i) => (
-          <div key={name} title={count(n, 'prompt')}>
-            <span>{name}</span>
-            <div>
-              <i style={{ width: (n * 100) / s.prompts + '%', animationDelay: i * 130 + 'ms' }} />
-            </div>
-            <span>{Math.round((n * 100) / s.prompts)}%</span>
+      {models.slice(0, 4).map(([name, n], i) => (
+        <div key={name} title={count(n, 'prompt')} className={name === guess ? 'modelPick' : ''}>
+          <span>{name}</span>
+          <div>
+            <i style={{ width: (n * 100) / s.prompts + '%', animationDelay: i * 110 + 'ms' }} />
           </div>
-        ))}
-      <p className="calendarHint">Share of prompts by model</p>
+          <span>{Math.round((n * 100) / s.prompts)}%</span>
+        </div>
+      ))}
+      <p className="calendarHint">
+        {guess
+          ? correct
+            ? 'You got it'
+            : 'You picked ' + guess + ' · ' + count(s.models[guess], 'prompt')
+          : 'Share of prompts by model'}
+      </p>
     </div>
   )
 }
-function Page({ i, s }: { i: number; s: Summary }) {
-  const d = useMemo(() => derive(s), [s])
-  const peak = months[d.peakMonth],
-    h = d.peakHour
+
+function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; quiz: Quiz }) {
+  const { d, monthly, tokens, peak, models, questions } = data
+  const { asking, guess } = quiz
+  const h = d.peakHour
+  const month =
+    guess && monthly[months.indexOf(guess)] === peak ? guess : months[monthly.indexOf(peak)]
+  const tied = monthly.filter((n) => n === peak).length > 1
+  const topModel = guess && s.models[guess] === models[0][1] ? guess : models[0][0]
   const stats = s.swarm
   const highlights = [
     stats?.maxInSession && fmt(stats.maxInSession) + ' in one session',
@@ -304,16 +191,19 @@ function Page({ i, s }: { i: number; s: Summary }) {
       chart: <Calendar s={s} streak />,
     },
     {
-      value: peak,
+      value: month,
       title: '',
-      desc: 'Your busiest month for prompts',
-      chart: <Timeline values={d.months} />,
+      desc:
+        (tokens ? compact(peak) + (peak === 1 ? ' token' : ' tokens') : count(peak, 'prompt')) +
+        ' · ' +
+        (tied ? 'Tied for your busiest month' : 'Your busiest month'),
+      chart: <Timeline values={monthly} tokens={tokens} quiz={quiz} />,
     },
     {
       value: hour(h),
       title: '',
       desc: 'Your busiest hour in local time',
-      chart: <Timeline clock values={s.hours} />,
+      chart: <Timeline clock values={s.hours} quiz={quiz} />,
     },
     stats
       ? {
@@ -337,10 +227,22 @@ function Page({ i, s }: { i: number; s: Summary }) {
           chart: <Agents />,
         },
     {
-      value: s.tokens ?? s.prompts,
-      title: s.tokens !== null ? 'tokens' : 'prompts',
-      desc: s.tokens !== null ? 'Including cached input' : '',
-      chart: <Models s={s} />,
+      value: questions[5] ? topModel : (s.tokens ?? s.prompts),
+      title: questions[5] ? '' : s.tokens !== null ? 'tokens' : 'prompts',
+      desc: questions[5] ? (
+        <>
+          {count(models[0][1], 'prompt')}
+          {models[0][1] === models[1]?.[1] ? ' · Tied for first' : ''}
+          {s.tokens !== null && (
+            <span className="allTokens">{compact(s.tokens)} tokens across all models</span>
+          )}
+        </>
+      ) : s.tokens !== null ? (
+        'Including cached input'
+      ) : (
+        ''
+      ),
+      chart: <Models s={s} data={data} quiz={quiz} />,
     },
     {
       value: s.year.toString(),
@@ -374,12 +276,22 @@ function Page({ i, s }: { i: number; s: Summary }) {
         ? compact(content.value)
         : fmt(content.value)
   return (
-    <article className="chapter" aria-live="polite">
-      <h2>
-        <span>{val}</span>
-        {content.title && ' ' + content.title}
-      </h2>
-      {content.desc && <p>{content.desc}</p>}
+    <article className={'chapter' + (asking ? ' question' : '')}>
+      <div className="chapterTitle" aria-live="polite" aria-atomic="true">
+        <div key={i + '-' + asking}>
+          <h2>
+            {asking ? (
+              questions[i]
+            ) : (
+              <>
+                <span>{val}</span>
+                {content.title && ' ' + content.title}
+              </>
+            )}
+          </h2>
+          {!asking && content.desc && <p>{content.desc}</p>}
+        </div>
+      </div>
       {content.chart}
     </article>
   )
@@ -396,6 +308,10 @@ export function Story({
   share: (agents?: boolean) => void
 }) {
   const [idx, setIdx] = useState(0)
+  const data = useMemo(() => recapData(s), [s])
+  const [answers, setAnswers] = useState<Record<number, string | null>>({})
+  const asking = !!data.questions[idx] && !Object.hasOwn(answers, idx)
+  const transition = useRef<ViewTransition | null>(null)
   const [paused, setPaused] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
@@ -404,6 +320,17 @@ export function Story({
   const startX = useRef<number | null>(null)
   const elapsed = useRef(0)
   const duration = 6800
+  function answer(choice: string | null) {
+    if (!asking) return
+    elapsed.current = 0
+    setAnswers((a) => ({ ...a, [idx]: choice }))
+  }
+  function toggle() {
+    if (asking) {
+      answer(null)
+      setPaused(false)
+    } else setPaused((p) => !p)
+  }
   function go(n: number) {
     if (n >= NUM) {
       share()
@@ -411,17 +338,42 @@ export function Story({
     }
     if (n === idx || n < 0) return
     elapsed.current = 0
-    setIdx(Math.max(0, n))
+    const connected =
+      (idx <= 1 && n <= 1) ||
+      (idx === 2 && n === 3 && !asking) ||
+      (idx === 3 && n === 2 && Object.hasOwn(answers, 2))
+    const change = () => setIdx(n)
+    transition.current?.skipTransition()
+    transition.current = null
+    if (
+      connected ||
+      !document.startViewTransition ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      change()
+    else {
+      const vt = document.startViewTransition(() => {
+        if (transition.current === vt) flushSync(change)
+      })
+      transition.current = vt
+      void vt.finished.then(() => {
+        if (transition.current === vt) transition.current = null
+      })
+    }
+  }
+  function next() {
+    if (asking) answer(null)
+    else go(idx + 1)
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.altKey || e.metaKey || e.ctrlKey) return
       if (e.key === 'Escape') close()
       if (e.key === 'ArrowLeft') go(idx - 1)
-      if (e.key === 'ArrowRight') go(idx + 1)
+      if (e.key === 'ArrowRight') next()
       if (e.code === 'Space' && !(document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault()
-        setPaused((p) => !p)
+        toggle()
       }
     }
     const visibility = () => setHidden(document.hidden)
@@ -433,7 +385,7 @@ export function Story({
     }
   })
   useEffect(() => {
-    if (paused || hidden) return
+    if (paused || hidden || asking) return
     let prev = performance.now(),
       id: number
     function tick(t: number) {
@@ -449,7 +401,7 @@ export function Story({
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [idx, paused, hidden])
+  }, [idx, paused, hidden, asking])
   return (
     <main className="theater" tabIndex={-1} aria-label="Year in Codex">
       <header className="shell topbar">
@@ -479,16 +431,22 @@ export function Story({
         onPointerUp={(e) => {
           const x = startX.current
           startX.current = null
-          if (x === null) return
+          if (x === null || (e.target instanceof Element && e.target.closest('button'))) return
           const dx = e.clientX - x,
             r = e.currentTarget.getBoundingClientRect()
-          if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1))
+          if (Math.abs(dx) > 40) dx < 0 ? next() : go(idx - 1)
           else if (e.target instanceof Element && e.target.closest('.calendar, .timeline')) return
           else if (x - r.left < r.width * 0.18) go(idx - 1)
-          else if (x - r.left > r.width * 0.82) go(idx + 1)
+          else if (x - r.left > r.width * 0.82) next()
         }}
       >
-        <Page key={idx} i={idx} s={s} />
+        <Page
+          key={idx < 2 ? 'opening' : idx < 4 ? 'time' : idx}
+          i={idx}
+          s={s}
+          data={data}
+          quiz={{ asking, guess: answers[idx], answer }}
+        />
       </div>
       <div className="controls">
         <button className="round" disabled={!idx} onClick={() => go(idx - 1)} aria-label="Back">
@@ -509,7 +467,13 @@ export function Story({
                   style={{
                     transform:
                       'scaleX(' +
-                      (k < idx ? 1 : k === idx ? (paused ? 1 : elapsed.current / duration) : 0) +
+                      (k < idx
+                        ? 1
+                        : k === idx
+                          ? asking || paused
+                            ? 1
+                            : elapsed.current / duration
+                          : 0) +
                       ')',
                   }}
                 />
@@ -519,10 +483,10 @@ export function Story({
         </div>
         <button
           className="round"
-          aria-label={paused ? 'Play story' : 'Pause story'}
-          onClick={() => setPaused(!paused)}
+          aria-label={asking ? 'Reveal and play story' : paused ? 'Play story' : 'Pause story'}
+          onClick={toggle}
         >
-          {paused ? (
+          {asking || paused ? (
             <Play size={15} fill="currentColor" />
           ) : (
             <Pause size={15} fill="currentColor" />
@@ -530,7 +494,7 @@ export function Story({
         </button>
         <button
           className="round advance"
-          onClick={() => go(idx + 1)}
+          onClick={next}
           aria-label={idx === NUM - 1 ? 'Share summary' : 'Next'}
         >
           {idx === NUM - 1 ? <Share size={17} /> : <ArrowRight size={18} />}
