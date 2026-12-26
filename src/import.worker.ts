@@ -63,10 +63,16 @@ function splitLines(onLine: (value: string) => boolean) {
 
 async function readSession(
   file: File,
+  prefetched: Promise<ArrayBuffer | undefined> | undefined,
   onLine: (value: string) => boolean,
   onBytes: (bytes: number) => void,
 ) {
   const lines = splitLines(onLine)
+  const buffer = await prefetched
+  if (buffer) {
+    lines.write(new Uint8Array(buffer))
+    return lines.finish()
+  }
   const compressed = file.name.toLowerCase().endsWith('.zst')
   const decompressor = compressed ? new Decompress(lines.write) : undefined
   const reader = file.stream().getReader()
@@ -103,11 +109,21 @@ async function readSessions({ files, year }: Extract<ImportRequest, { kind: 'ses
     reply({ kind: 'progress', percent })
   }
 
-  for (const file of files) {
+  // Overlap small disk reads while keeping parsing in file order. Large and
+  // compressed rollouts stay on the streaming path.
+  function prefetch(file?: File) {
+    if (file && file.size <= 512 * 1024 && !file.name.toLowerCase().endsWith('.zst'))
+      return file.arrayBuffer().catch(() => undefined)
+  }
+  const ahead = 6
+  const reads = files.slice(0, ahead).map(prefetch)
+  for (const [index, file] of files.entries()) {
+    const pending = reads.shift()
+    reads.push(prefetch(files[index + ahead]))
     const session = collector.startFile()
     let fileBytes = 0
     try {
-      const badRows = await readSession(file, session.line, (bytes) => {
+      const badRows = await readSession(file, pending, session.line, (bytes) => {
         fileBytes += bytes
         updateProgress(processed + fileBytes)
       })

@@ -1,10 +1,12 @@
 # Local Codex Wrapped collector
 
-Download `wrap.mjs` from the Codex Wrapped site. Run it with Node.js 20 or later on macOS, Linux, or Windows.
+Download [wrap.mjs](https://codexwrapped.com/wrap.mjs) from Codex Wrapped. Run it with Node.js 20 or later on macOS, Linux, or Windows.
 
 ```sh
-node wrap.mjs --year 2026 --out codex-wrapped-2026.json
+node wrap.mjs --year 2026 --out codex-wrapped-2026.html
 ```
+
+Open the HTML file directly in a browser to play your recap offline. Use `--out codex-wrapped-2026.json` instead for a summary you can import on the site or compare with a shared card. Both formats contain the same aggregate data.
 
 The collector uses the current calendar year by default. Set `CODEX_HOME` in your environment if your Codex installation stores its history outside `~/.codex`. The collector looks for plain `.jsonl` and Zstandard-compressed `.jsonl.zst` logs inside `sessions` and `archived_sessions`. It skips symbolic links and unreadable files.
 
@@ -29,7 +31,7 @@ Internal and subagent threads can contribute tools and tokens. Session, prompt, 
 
 ## Privacy
 
-The collector reads local logs and computes the report on your machine. It makes no network calls. The report contains aggregate counts and public model labels. Prompts, commands, credentials, URLs, thread IDs, paths, and project names stay out of the output. Working directories and record IDs are used in memory to deduplicate counts. The collector does not open the directories named inside logs or read Codex account and configuration files.
+The collector reads local logs and computes the report on your machine. It makes no network calls. The report contains aggregate counts and public model labels. The exporter excludes prompt text, commands, credentials, URLs from logs, thread IDs, local paths and project names. Working directories and record IDs are used in memory to deduplicate counts. The collector does not open the directories named inside logs or read Codex account and configuration files.
 
 ## Development
 

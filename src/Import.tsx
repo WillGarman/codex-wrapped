@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   Check,
-  Download,
+  Copy,
   FolderOpen,
   LockKeyhole,
   FileJson,
@@ -79,7 +79,10 @@ const how = [
   ],
   [
     'Can I use my phone?',
-    <>Run the skill on your computer, send the summary JSON to your phone and open it here.</>,
+    <>
+      Paste the skill prompt into Codex on your computer. You can also import a summary JSON on your
+      phone.
+    </>,
   ],
   ['Is this made by OpenAI?', <>No. Codex Wrapped is an independent project.</>],
 ] as const
@@ -125,47 +128,46 @@ export function Panel({
     </dialog>
   )
 }
-function Copy({ value }: { value: string }) {
-  const [status, set] = useState('')
-  return (
+function CopyBlock({ value, prompt = false }: { value: string; prompt?: boolean }) {
+  const text = useRef<HTMLElement>(null)
+  const [status, setStatus] = useState('')
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(''), 2500)
+    return () => clearTimeout(timer)
+  }, [status])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setStatus('Copied')
+    } catch {
+      if (!text.current) return
+      const range = document.createRange()
+      range.selectNodeContents(text.current)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      setStatus('Copy selected text')
+    }
+  }
+  const button = (
     <button
-      aria-label="Copy to clipboard"
-      className="copy"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value)
-          set('Copied')
-        } catch {
-          set('Select text to copy')
-        }
-        setTimeout(() => set(''), 2000)
-      }}
+      className={prompt ? 'primary fill' : 'copy'}
+      aria-label={prompt ? 'Copy prompt' : 'Copy to clipboard'}
+      onClick={copy}
     >
-      {status ? (
-        <>
-          <span role="status">{status}</span>
-          <Check size={16} />
-        </>
-      ) : (
-        <CopyIcon />
-      )}
+      {status === 'Copied' ? <Check size={17} /> : <Copy size={17} />}
+      <span role="status">{status || (prompt ? 'Copy prompt' : '')}</span>
     </button>
   )
-}
-function CopyIcon() {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinejoin="round"
-    >
-      <rect x="8" y="8" width="13" height="13" rx="2" />
-      <path d="M15 4V3H3v12h1" />
-    </svg>
+    <>
+      <div className={prompt ? 'path prompt' : 'path'}>
+        <code ref={text}>{value}</code>
+        {!prompt && button}
+      </div>
+      {prompt && button}
+    </>
   )
 }
 function pathForDevice() {
@@ -218,10 +220,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     if (result || progress === 0 || error)
       document.querySelector<HTMLElement>('.panel h2')?.focus({ preventScroll: true })
   }, [result, progress === 0, error])
-  const cmd =
-    '$codex-wrapped Make my ' +
-    year +
-    ' recap. Use five parallel agents to interpret the summary stats.'
+  const cmd = opponent
+    ? `Export my ${year} Codex Wrapped as a local JSON summary using https://codexwrapped.com/skill.md`
+    : `Build my ${year} Codex Wrapped locally using https://codexwrapped.com/skill.md`
   const picker = (
     <>
       <input
@@ -254,7 +255,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     body = (
       <>
         <h2>How it works</h2>
-        <p>Open your sessions folder or import a summary from the Codex skill.</p>
+        <p>Choose your sessions folder or paste a single prompt into Codex.</p>
         <div className="faqs">
           {how.map(([q, a]) => (
             <details name="faq" key={q}>
@@ -288,7 +289,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           </p>
           <h3>Using the skill</h3>
           <p>
-            The skill saves a summary on your computer. Codex and its agents see aggregate stats.
+            The skill saves an offline recap on your computer. Codex sees the output path and
+            totals. The file contains aggregate stats and excludes prompt text.
           </p>
           <h3>Sharing</h3>
           <p>
@@ -451,13 +453,10 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         </div>
         {method === 'folder' ? (
           <>
-            <div className="path">
-              <code>{pathForDevice()}</code>
-              <Copy value={pathForDevice()} />
-            </div>
+            <CopyBlock value={pathForDevice()} />
             <p className="small">
               {/iPhone|Android|iPad/i.test(navigator.userAgent)
-                ? 'On mobile, import a summary from the desktop skill.'
+                ? 'On mobile, import a summary or use the Codex skill on your computer.'
                 : /Windows/i.test(navigator.userAgent)
                   ? 'Paste this path in the address bar.'
                   : /Macintosh/i.test(navigator.userAgent)
@@ -470,36 +469,20 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           </>
         ) : (
           <>
-            <ol className="steps">
-              <li>
-                <a download href="/codex-wrapped.zip">
-                  Download the skill <Download size={14} />
-                </a>{' '}
-                and unzip it. Requires Node.js 20+.
-              </li>
-              <li>
-                Move <code>codex-wrapped</code> into <code>~/.agents/skills/</code> and restart
-                Codex.
-              </li>
-              <li>Paste this in Codex.</li>
-            </ol>
-            <div className="path prompt">
-              <code>{cmd}</code>
-              <Copy value={cmd} />
-            </div>
-            <p className="small">
-              Codex and its agents see aggregate stats. Drop the JSON from Downloads here.
+            <p className="skillHint">
+              {opponent
+                ? 'Paste this into Codex, then import the JSON here.'
+                : 'Paste this into Codex on your computer.'}
             </p>
+            <CopyBlock key={cmd} value={cmd} prompt />
           </>
         )}
         {picker}
-        <button
-          className={'fileBtn ' + (method === 'skill' ? 'primary fill' : '')}
-          onClick={() => single.current?.click()}
-        >
-          <FileJson size={17} />{' '}
-          {method === 'skill' ? 'Choose summary JSON' : 'Import summary JSON'}
-        </button>
+        {(method === 'folder' || opponent) && (
+          <button className="fileBtn" onClick={() => single.current?.click()}>
+            <FileJson size={17} /> Import summary JSON
+          </button>
+        )}
         {error && (
           <div className="warning" role="alert">
             {error}

@@ -1,4 +1,5 @@
 import type { Summary } from './report'
+import { isSessionLog } from './session-files.mjs'
 
 export type ImportRequest =
   { kind: 'aggregate'; file: File } | { kind: 'sessions'; files: File[]; year: number }
@@ -10,18 +11,14 @@ export type ImportReply =
   | { kind: 'error'; message: string }
 
 const MAX_REPORT_BYTES = 256 * 1024
-const sessionExtension = /\.jsonl(?:\.zst)?$/
-const unrelatedLog = /^(?:history|session[_-]index|logs?|feedback|auth)(?:$|[._-])/
 
 function isSessionFile(file: File): boolean {
-  const name = file.name.toLowerCase()
-  if (name.startsWith('.') || !sessionExtension.test(name)) return false
-  if (unrelatedLog.test(name.replace(sessionExtension, ''))) return false
+  if (!isSessionLog(file.name)) return false
 
   const folders = file.webkitRelativePath?.toLowerCase().split('/').slice(0, -1) ?? []
   return (
     folders.length === 0 ||
-    name.startsWith('rollout-') ||
+    file.name.toLowerCase().startsWith('rollout-') ||
     /^\d{4}$/.test(folders[0]) ||
     folders.some((folder) => folder === 'sessions' || folder === 'archived_sessions')
   )

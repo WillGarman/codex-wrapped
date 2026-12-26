@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { type Card, encodeCard } from './links'
 import { formats, layouts, palettes, sizes } from './artwork'
-import { Brand } from './Landing'
+import { Brand } from './Brand'
 import { CardDeck } from './CardDeck'
 import { Progress } from './Story'
 import './share.css'
@@ -29,7 +29,8 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
   const [png, setPng] = useState<Blob | null>()
   const [note, setNote] = useState('')
   const [fallback, setFallback] = useState('')
-  const url = window.location.origin + encodeCard(card)
+  const origin = location.protocol === 'file:' ? 'https://codexwrapped.com' : location.origin
+  const url = origin + encodeCard(card)
   const filename = 'codex-wrapped-' + card.year + '.png'
   const visitor = !stepCount
   const available = layouts.slice(0, card.swarm ? layouts.length : 4)

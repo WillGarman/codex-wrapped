@@ -100,7 +100,7 @@
   position: relative;
   padding: 4px;
 }
-.copy span {
+.copy span:not(:empty) {
   position: absolute;
   right: 0;
   bottom: 100%;
@@ -130,7 +130,7 @@ kbd {
   font-weight: 530;
   font-size: 15px;
 }
-.fileBtn:not(.fill):hover,
+.fileBtn:hover,
 .textbtn:hover,
 .panelFoot button:hover {
   color: var(--blue);
@@ -160,26 +160,19 @@ kbd {
   margin: 16px 0 0;
   border-radius: 10px;
 }
-.steps {
-  padding-left: 20px;
-  font-size: 15px;
-  line-height: 1.45;
-  margin-bottom: 10px;
+.panel .skillHint {
+  margin: 0 0 14px;
+  color: var(--ink);
 }
-.steps li {
-  padding-left: 4px;
-  margin-bottom: 10px;
+.path.prompt {
+  padding: 15px 16px;
+  border-color: var(--line);
+  background: #fafafa;
 }
-.steps a {
-  font-weight: 540;
-  color: var(--blue);
-}
-.steps svg {
-  vertical-align: middle;
-}
-.prompt {
-  font-size: 14px;
-  align-items: flex-start;
+.prompt code {
+  user-select: all;
+  font: 450 15px/1.5 var(--type);
+  letter-spacing: -0.02em;
 }
 .faqs {
   border-top: 1px solid var(--line);
@@ -306,7 +299,6 @@ kbd {
     padding: 6px 9px;
     gap: 6px;
   }
-  .steps,
   .panel p {
     font-size: 14px;
   }
@@ -316,7 +308,7 @@ kbd {
   .tabs {
     margin: 17px 0;
   }
-  .path code {
+  .path:not(.prompt) code {
     font-size: 13px;
   }
 }

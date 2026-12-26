@@ -1,6 +1,6 @@
 interface:
   display_name: "Codex Wrapped"
-  short_description: "Export a private yearly Codex activity summary"
-  default_prompt: "Use $codex-wrapped to export and preview my yearly Codex activity."
+  short_description: "Build a private, interactive year in Codex"
+  default_prompt: "Use $codex-wrapped to build my interactive yearly recap locally."
 policy:
   allow_implicit_invocation: false

@@ -1,20 +1,17 @@
 # Codex Wrapped skill
 
-Download [codex-wrapped.zip](https://codexwrapped.com/codex-wrapped.zip). The archive contains the skill and its local exporter. Node.js is required on the computer running Codex.
+On [Codex Wrapped](https://codexwrapped.com), choose **Open sessions → Codex skill → Copy prompt**. Paste it into Codex on the computer with your sessions and Node.js 20 or later. The prompt follows your selected year.
 
-## Install
+> Build my 2026 Codex Wrapped locally using https://codexwrapped.com/skill.md
 
-1. Extract the ZIP.
-2. Move the extracted `codex-wrapped` folder into your Codex skills folder. By default this is `~/.agents/skills/` on macOS and Linux, or `%USERPROFILE%\.agents\skills\` on Windows. You can also use the `.agents/skills` folder in a project to install it for that project.
-3. Restart Codex if the skill does not appear immediately.
-4. In Codex, type `$codex-wrapped Make my Codex Wrapped for 2026.`
+Codex downloads the exporter, checks its SHA-256 against the [hosted skill](https://codexwrapped.com/skill.md), and runs it locally. Open the HTML file it returns in your browser. The story, questions and card editor work offline. You can replay the file at any time.
 
-The skill runs its bundled exporter locally, writes a summary to Downloads by default, and previews the totals. You can choose a different year or output location. The exporter does not upload your logs or summary. Codex sees the previewed aggregates. To view your Wrapped, visit https://codexwrapped.com and drop the generated JSON file onto the page yourself. The website processes the import locally in your browser.
+The exporter reads active and archived sessions. Codex sees the output path, counts and any warnings. The file contains your aggregate report, including daily activity, and excludes prompt text. Share a card if you only want to share selected totals. For optional prompt excerpts, use **Local folder** on the site.
 
-## More prompts
+## Compare with a friend
 
-- `$codex-wrapped Make my Wrapped for last year.`
-- `$codex-wrapped Export my 2026 summary to my Downloads folder.`
-- `$codex-wrapped Explain my yearly totals with parallel reviewers.`
+Starting from a shared card changes the prompt to request a JSON summary. Use **Import summary JSON** on that page to compare totals. Your browser processes the comparison locally.
 
-Parallel interpretation is optional. When available, subagents receive relevant aggregate counts and model names to review timing, models, projects and sessions, agents and tools, and active days and streaks.
+## Optional offline installation
+
+The [skill ZIP](https://codexwrapped.com/codex-wrapped.zip) bundles the same instructions and exporter. Place its extracted `codex-wrapped` directory in `~/.agents/skills/` or `%USERPROFILE%\.agents\skills\` on Windows. Invoke it with `$codex-wrapped Make my Codex Wrapped for 2026.`

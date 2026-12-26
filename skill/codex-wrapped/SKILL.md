@@ -1,42 +1,32 @@
 ---
 name: codex-wrapped
-description: Create a private yearly Codex activity summary for Codex Wrapped using the bundled local exporter. Use when explicitly asked to run Codex Wrapped or export yearly Codex usage statistics.
+description: Build an interactive yearly Codex Wrapped recap or export a JSON summary from local Codex sessions when the user requests it.
 ---
 
 # Codex Wrapped
 
-Create a local summary for the year the user chooses, then help them preview and import it at https://codexwrapped.com. The exporter runs on the user's computer.
+Return one ready-to-open local HTML file for the requested year. Default to the current local year. Use JSON instead only for an explicit summary export or comparison.
 
-## Export
+## Run locally
 
-1. Use the requested year, or the current local calendar year if none was given. Years from 2025 onward are supported. For an invalid year, explain the supported range and ask for a valid year.
-2. Locate this skill's `scripts/wrap.mjs`. Confirm Node.js is available. Use the bundled script only. Do not inspect, copy, or send raw Codex logs to the conversation or any agent.
-3. Choose a new file in the user's Downloads folder by default, such as `codex-wrapped-2026.json`. Use the selected year in the filename. Respect a user-specified destination. Avoid overwriting an existing file by choosing an unused name.
-4. Run the exporter with the year and output path. Substitute actual absolute paths and quote them for the user's shell. For example, in a POSIX shell:
+Use a computer with the user's Codex history and Node.js 20 or newer. No installation, sign-in or restart is needed. Leave `CODEX_HOME` unchanged. The exporter reads `sessions` and `archived_sessions` under that directory or `~/.codex`. Let the exporter read the files. Keep raw logs and the finished file out of network requests and agent messages.
 
-   ```sh
-   node "/absolute/path/to/codex-wrapped/scripts/wrap.mjs" --year 2026 --out "$HOME/Downloads/codex-wrapped-2026.json"
-   ```
+Use the bundled `scripts/wrap.mjs` if this skill is installed. For the hosted skill, download https://codexwrapped.com/wrap.mjs to a fresh temporary directory over HTTPS. Check its SHA-256 against the digest below before running it. If it differs, fetch https://codexwrapped.com/skill.md and the exporter again once. Stop if they still disagree.
 
-   On Windows PowerShell, use the installed skill path and `$HOME\Downloads\codex-wrapped-2026.json` as the output path. If Downloads is unavailable, use another accessible local folder and report the location.
-5. If the exporter fails, report the error and its suggested remedy without displaying private log contents. Do not install software or run downloaded commands on the user's behalf.
+<!-- exporter-digest -->
 
-## Preview and share
+Run the downloaded or bundled file with the selected year and an unused output filename. For example, from the temporary directory on macOS or Linux:
 
-Read only the generated summary JSON. Show the user a concise preview of its `year`, `sessions`, `prompts`, `projects`, `tools`, and `agents` totals. Label `agents` as agent calls. Include `tokens` when available. When present, show `swarm.spawned` as confirmed subagents, `maxInSession` as the most spawned in one session, and `peakParallel` as the most active at once. Break recorded usage into `mainTokens`, `subagentTokens`, and `otherTokens`. Treat null values as unavailable. Never estimate unrecorded usage. You may also summarize the busiest day or hour using `days` and `hours` when counts are present. Explain that the exporter keeps the file local and Codex sees the previewed aggregates. Give the exact output path and direct them to https://codexwrapped.com to drop the summary JSON into the page themselves. The website processes the import locally in their browser. Do not upload it, open a browser, or send data anywhere.
+```sh
+node wrap.mjs --year 2026 --out "$HOME/Downloads/codex-wrapped-2026.html"
+```
 
-If the user explicitly asks for parallel interpretation and subagents are available, share only the relevant aggregates with them. These figures are shared with Codex and the selected subagents for interpretation. Assign five short reviews when supported:
+On Windows use `node .\wrap.mjs --year 2026 --out "$HOME\Downloads\codex-wrapped-2026.html"` in PowerShell. Substitute the requested year in both places. For a summary use the `.json` extension. Prefer the user's chosen destination, then Downloads or another writable local folder. Never overwrite an existing report.
 
-- Timing and hours, using the 24 hourly counts.
-- Models, using model names and their prompt counts.
-- Projects and sessions, using their totals and prompt counts.
-- Agents and tools, using their totals.
-- Active days and streaks, using daily counts.
+## Deliver
 
-Ask each reviewer for a concise interpretation grounded in the supplied figures. Combine the findings and distinguish observations from guesses. Never provide raw logs, prompts, code, paths, session identifiers, or other private content to agents. If delegation is unavailable, interpret the totals yourself.
+On success, link directly to the local file and include the year. The HTML contains the complete animated recap and opens offline in a browser. It needs no import. For JSON only, tell the user to drop it on https://codexwrapped.com. Surface any incomplete-data warning. Do not publish the file or create a public link.
 
-## Useful prompts
+If the computer lacks local history or Node, point to **Open sessions → Local folder** at https://codexwrapped.com on the computer with the sessions. If a year has no prompts, report that and suggest another year. Do not substitute demo data.
 
-- `$codex-wrapped Make my Codex Wrapped for last year.`
-- `$codex-wrapped Export my 2026 summary to my Downloads folder.`
-- `$codex-wrapped Explain my yearly totals with parallel reviewers.`
+If the user separately requests interpretation, use only the aggregate JSON. If they explicitly request parallel reviewers, give each reviewer only the required totals. Never share logs, prompt excerpts, paths or identifiers with reviewers.

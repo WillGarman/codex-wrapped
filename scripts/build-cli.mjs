@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { buildPlayer } from './build-player.mjs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -9,6 +10,7 @@ await build({
   entryPoints: ['scripts/cli.mjs'],
   outfile: 'public/wrap.mjs',
   bundle: true,
+  define: { __WRAPPED_HTML__: JSON.stringify(await buildPlayer()) },
   platform: 'node',
   target: 'node20',
   format: 'esm',

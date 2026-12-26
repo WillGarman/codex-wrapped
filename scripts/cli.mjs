@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-import { constants } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
+import { inflateRawSync } from 'node:zlib'
 import { Decompress } from 'fzstd'
+import { isSessionLog } from '../src/session-files.mjs'
 import { createCollector, MAX_ROLLOUT_LINE_BYTES } from '../src/aggregate.mjs'
 
 const help = `Codex Wrapped · Local activity collector
 
 Usage
-  node wrap.mjs --year 2026 --out codex-wrapped-2026.json
+  node wrap.mjs --year 2026 --out codex-wrapped-2026.html
 
 Options
   --year YYYY     Calendar year in your local time zone (default: current year)
-  --out FILE      Save to a new JSON file (default: write JSON to stdout)
+  --out FILE      Save an interactive .html recap or a .json summary (default: JSON to stdout)
   --help, -h      Show this help
 
 Reads .jsonl and .jsonl.zst in sessions and archived_sessions under CODEX_HOME or ~/.codex.
@@ -36,7 +38,7 @@ async function* logFiles(roots, skipped) {
       for await (const entry of directory) {
         const child = join(path, entry.name)
         if (entry.isDirectory()) pending.push({ path: child, root: false })
-        if (entry.isFile() && /\.jsonl(?:\.zst)?$/.test(entry.name)) yield child
+        if (entry.isFile() && isSessionLog(entry.name)) yield child
       }
     } catch (error) {
       if (!root || error?.code !== 'ENOENT') skipped.locations += 1
@@ -44,21 +46,32 @@ async function* logFiles(roots, skipped) {
   }
 }
 
-async function readLines(handle, size, compressed, onLine) {
+function readLines(handle, size, compressed, onLine) {
   if (size === 0) return
   let blocks = []
   let length = 0
   function emit() {
-    onLine(length <= MAX_ROLLOUT_LINE_BYTES ? Buffer.concat(blocks, length).toString('utf8') : null)
+    if (length > MAX_ROLLOUT_LINE_BYTES) onLine(null)
+    else if (length)
+      onLine((blocks.length === 1 ? blocks[0] : Buffer.concat(blocks, length)).toString('utf8'))
     blocks = []
     length = 0
   }
 
-  function feed(chunk) {
+  function feed(bytes) {
+    const chunk = Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     let start = 0
     while (start < chunk.length) {
       const newline = chunk.indexOf(10, start)
       const end = newline === -1 ? chunk.length : newline
+      if (newline !== -1 && !length) {
+        if (end > start)
+          onLine(end - start > MAX_ROLLOUT_LINE_BYTES ? null : chunk.toString('utf8', start, end))
+        start = end + 1
+        continue
+      }
       const block = chunk.subarray(start, end)
       length += block.length
       if (length <= MAX_ROLLOUT_LINE_BYTES) {
@@ -72,14 +85,20 @@ async function readLines(handle, size, compressed, onLine) {
     }
   }
 
-  const stream = handle.createReadStream({ autoClose: false, end: size - 1 })
-  if (compressed) {
-    const decoder = new Decompress(feed)
-    for await (const chunk of stream) decoder.push(chunk)
-    decoder.push(new Uint8Array(0), true)
-  } else {
-    for await (const chunk of stream) feed(chunk)
+  // The CLI has one job. Read each snapshot in bounded blocks without
+  // scheduling a new stream and multiple async operations per small file.
+  const decoder = compressed ? new Decompress(feed) : undefined
+  let offset = 0
+  while (offset < size) {
+    const buffer = Buffer.allocUnsafe(Math.min(512 * 1024, size - offset))
+    const count = readSync(handle, buffer, 0, buffer.length, offset)
+    if (!count) break
+    offset += count
+    const chunk = buffer.subarray(0, count)
+    if (decoder) decoder.push(chunk)
+    else feed(chunk)
   }
+  decoder?.push(new Uint8Array(0), true)
   if (length > 0) emit()
 }
 
@@ -91,7 +110,7 @@ function inDirectory(path, directory) {
   )
 }
 
-async function writeReport(output, json, roots) {
+async function writeReport(output, content, roots) {
   const requested = resolve(output)
   let parent
   try {
@@ -109,7 +128,7 @@ async function writeReport(output, json, roots) {
   try {
     const handle = await open(path, 'wx', 0o600)
     try {
-      await handle.writeFile(json, 'utf8')
+      await handle.writeFile(content, 'utf8')
     } finally {
       await handle.close()
     }
@@ -155,15 +174,15 @@ async function main() {
   for await (const path of logFiles(roots, skipped)) {
     try {
       const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
-      const handle = await open(path, flags)
+      const handle = openSync(path, flags)
       try {
-        const details = await handle.stat()
+        const details = fstatSync(handle)
         if (!details.isFile()) {
           skipped.locations += 1
           continue
         }
         const file = collector.startFile()
-        await readLines(handle, details.size, path.endsWith('.zst'), (line) => {
+        readLines(handle, details.size, path.toLowerCase().endsWith('.zst'), (line) => {
           if (line === null || !file.line(line)) skipped.lines += 1
           if (Date.now() - lastProgress >= 2000) {
             process.stderr.write(`Read ${files} complete session files…\n`)
@@ -173,7 +192,7 @@ async function main() {
         file.finish()
         files += 1
       } finally {
-        await handle.close()
+        closeSync(handle)
       }
     } catch {
       skipped.locations += 1
@@ -185,7 +204,8 @@ async function main() {
       `Skipped ${skipped.locations} unreadable ${skipped.locations === 1 ? 'location' : 'locations'}.\n`,
     )
   }
-  if (skipped.lines > 0) process.stderr.write(`Skipped ${skipped.lines} malformed or oversized lines.\n`)
+  if (skipped.lines > 0)
+    process.stderr.write(`Skipped ${skipped.lines} malformed or oversized lines.\n`)
   if (files === 0)
     throw new CliError('No readable Codex JSONL session files were found. Check CODEX_HOME.')
   const report = collector.result()
@@ -193,7 +213,14 @@ async function main() {
     throw new CliError(`No user prompts were found for ${year}. Choose a year with local activity.`)
   const json = `${JSON.stringify(report, null, 2)}\n`
   if (options.out !== undefined) {
-    await writeReport(options.out, json, roots)
+    let content = json
+    if (/\.html$/i.test(options.out)) {
+      if (typeof __WRAPPED_HTML__ === 'undefined')
+        throw new CliError('Use the bundled wrap.mjs to export HTML.')
+      const template = inflateRawSync(Buffer.from(__WRAPPED_HTML__, 'base64')).toString('utf8')
+      content = template.replace('__WRAPPED_DATA__', () => json.replaceAll('<', '\\u003c'))
+    }
+    await writeReport(options.out, content, roots)
     process.stderr.write(
       `Wrote a local report with ${report.sessions} sessions and ${report.prompts} prompts.\n`,
     )

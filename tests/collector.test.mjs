@@ -279,6 +279,16 @@ test("the standalone CLI scans nested and archived logs and emits only the aggre
   assert.match(overwrite.stderr, /already exists/);
   assert.equal(await readFile(reportPath, "utf8"), reportText);
 
+  const standalone = run(home, "--year", "2026", "--out", "recap.html");
+  assert.equal(standalone.status, 0, standalone.stderr);
+  const html = await readFile(join(home, "recap.html"), "utf8");
+  const embedded = html.match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(embedded);
+  assert.deepEqual(JSON.parse(embedded[1]), report);
+  assert.ok(!html.includes(privateText) && !html.includes(home));
+  assert.ok(!html.includes("__WRAPPED_DATA__"));
+  assert.equal(run(home, "--year", "2026", "--out", "recap.html").status, 1);
+
   const inside = run(home, "--year", "2026", "--out", join("sessions", "report.json"));
   assert.equal(inside.status, 1);
   assert.match(inside.stderr, /outside the Codex session directories/);

@@ -7,10 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run build:tools && vite",
     "build:tools": "node scripts/build-cli.mjs && node scripts/build-skill.mjs",
     "build": "npm run build:tools && npm run typecheck && vite build && node scripts/build-share.mjs",
-    "test": "node scripts/build-cli.mjs && node --test tests/*.test.mjs",
+    "test": "npm run build:tools && node --test tests/*.test.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test"

@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -177,6 +179,96 @@ async function writeSessionFolder(sessions: string) {
   ])
 }
 
+test('the hosted skill gives one copyable prompt for the selected year', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 680 })
+  await page.goto('/')
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.getByRole('button', { name: 'Open sessions' }).click()
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('button', { name: 'Codex skill' }).click()
+  const copy = panel.getByRole('button', { name: 'Copy prompt' })
+  const prompt = (year: number) =>
+    `Build my ${year} Codex Wrapped locally using https://codexwrapped.com/skill.md`
+  await expect(panel.locator('code')).toHaveText(prompt(currentYear))
+  await expect(panel.getByText(/download|install|import summary/i)).toHaveCount(0)
+  await expect(copy).toBeInViewport({ ratio: 1 })
+  await copy.click()
+  await expect(copy).toHaveText('Copied')
+  await expect(page.locator('body')).toHaveAttribute('data-copied', prompt(currentYear))
+
+  await panel.getByRole('button', { name: 'Year 2026' }).click()
+  await panel.getByRole('button', { name: '2025', exact: true }).click()
+  await expect(copy).toHaveText('Copy prompt')
+  await copy.click()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', prompt(2025))
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await copy.click()
+  await expect(copy).toHaveText('Copy selected text')
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(prompt(2025))
+  await panel.getByRole('button', { name: 'Local folder' }).click()
+  await expect(panel.getByRole('button', { name: 'Choose sessions folder' })).toBeVisible()
+})
+
+test('the skill returns a standalone recap with offline replay and share controls', async ({
+  page,
+  context,
+}) => {
+  const temp = await mkdtemp(join(tmpdir(), 'codex-wrapped-standalone-'))
+  try {
+    await writeSessionFolder(join(temp, 'sessions'))
+    const output = join(temp, 'my wrapped.html')
+    const run = spawnSync(
+      process.execPath,
+      ['public/wrap.mjs', '--year', '2026', '--out', output],
+      {
+        env: { ...process.env, CODEX_HOME: temp, TZ: 'UTC' },
+        encoding: 'utf8',
+      },
+    )
+    expect(run.status, run.stderr).toBe(0)
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('request', (r) => {
+      if (/^https?:/.test(r.url())) errors.push(r.url())
+    })
+    await context.setOffline(true)
+    await page.goto(pathToFileURL(output).href)
+    await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
+    await expect(page.getByText('2', { exact: true })).toBeVisible()
+    await expect(page.locator('html')).not.toContainText(privateMarker)
+    await page.getByRole('button', { name: 'Share recap' }).click()
+    await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (url: string) => {
+            document.body.dataset.url = url
+          },
+        },
+      })
+    })
+    await page.getByRole('button', { name: 'Copy link' }).click()
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-url',
+      /^https:\/\/codexwrapped\.com\/share\//,
+    )
+    await page.getByRole('button', { name: 'Replay' }).click()
+    await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+
 test('imports a sessions directory locally and previews the selected year', async ({ page }) => {
   const temp = await mkdtemp(join(tmpdir(), 'codex-wrapped-ui-'))
   try {
@@ -221,13 +313,12 @@ test('reports invalid JSON and allows a valid summary to be selected afterward',
   await page.goto('/')
   await page.getByRole('button', { name: 'Open sessions' }).click()
   const dialog = page.getByRole('dialog', { name: 'Open sessions' })
-  await dialog.getByRole('button', { name: 'Codex skill' }).click()
-  await selectFile(page, 'Choose summary JSON', summaryFile({ ...summary, version: 2 }))
+  await selectFile(page, 'Import summary JSON', summaryFile({ ...summary, version: 2 }))
   await expect(dialog.getByRole('alert')).toContainText(
     'Choose a valid Codex Wrapped aggregate JSON report.',
   )
 
-  await selectFile(page, 'Choose summary JSON', summaryFile())
+  await selectFile(page, 'Import summary JSON', summaryFile())
   await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'View recap' }).click()
@@ -381,6 +472,10 @@ test('exports and opens the shared card without exposing detailed history', asyn
   )
   await visitor.getByRole('button', { name: 'Open sessions' }).click()
   await expect(visitor.getByRole('dialog')).toBeVisible()
+  await visitor.getByRole('button', { name: 'Codex skill' }).click()
+  await expect(visitor.getByRole('dialog').locator('code')).toHaveText(
+    'Export my 2026 Codex Wrapped as a local JSON summary using https://codexwrapped.com/skill.md',
+  )
   await selectFile(visitor, 'Import summary JSON', summaryFile())
   await expect(visitor.getByRole('heading', { name: 'Compare activity' })).toBeVisible()
   await expect(visitor.getByRole('table')).toContainText('You · 2025')

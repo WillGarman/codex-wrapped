@@ -4,9 +4,9 @@ import { Analytics } from '@vercel/analytics/react'
 import './base.css'
 import { Landing, currentYear, type ModalName, type PreviewChapter } from './Landing'
 import { ImportPanel } from './Import'
-import { Story, type StoryPosition } from './Story'
+import { Viewer, type Recap } from './Viewer'
 import { Share } from './Share'
-import { demo, derive, type Summary } from './report'
+import { demo, type Summary } from './report'
 import { decodeCard, sharePrefix, type Card } from './links'
 
 const query = new URLSearchParams(location.search)
@@ -16,33 +16,6 @@ function cardLocation() {
   return location.pathname.startsWith(sharePrefix) ? location.pathname : location.hash
 }
 
-type Recap = {
-  data: Summary
-  demo: boolean
-  excerpts?: string[]
-  startAt?: PreviewChapter
-  position?: StoryPosition
-  lastCard?: Card
-}
-function cardFor({ data, demo }: Recap, showAgents = false): Card {
-  const { year, prompts, sessions, tokens, agents, tools } = data
-  const { streak, activeDays } = derive(data)
-  return {
-    year,
-    prompts,
-    sessions,
-    tokens,
-    agents,
-    tools,
-    streak,
-    activeDays,
-    color: 0,
-    swarm: data.swarm,
-    style: showAgents && data.swarm ? 4 : 0,
-    format: matchMedia('(max-width: 780px) and (min-height: 720px)').matches ? 1 : 0,
-    demo,
-  }
-}
 function example(year: number, startAt?: PreviewChapter): Recap {
   return {
     data: demo(year),
@@ -165,46 +138,9 @@ function App() {
   }, [recap, card])
   if (card)
     return (
-      <Share
-        key={cardLocation()}
-        initial={card}
-        stepCount={recap?.position?.total}
-        home={home}
-        back={(lastCard) => {
-          if (!recap) return home()
-          setRecap({ ...recap, lastCard })
-          setCard(null)
-          window.scrollTo(0, 0)
-        }}
-        replay={() => {
-          if (!recap) return
-          setRecap({ ...recap, startAt: undefined, position: undefined, lastCard: undefined })
-          setCard(null)
-          window.scrollTo(0, 0)
-        }}
-        create={create}
-      />
+      <Share key={cardLocation()} initial={card} home={home} back={home} replay={home} create={create} />
     )
-  if (recap)
-    return (
-      <Story
-        s={recap.data}
-        excerpts={recap.excerpts}
-        isDemo={recap.demo}
-        startAt={recap.startAt}
-        close={home}
-        position={recap.position}
-        share={(position) => {
-          setRecap({ ...recap, position })
-          setCard(
-            recap.lastCard && recap.position?.chapter === position.chapter
-              ? recap.lastCard
-              : cardFor(recap, position.chapter === 'Agents'),
-          )
-          window.scrollTo(0, 0)
-        }}
-      />
-    )
+  if (recap) return <Viewer recap={recap} home={home} create={create} />
   return (
     <>
       {invalid && (

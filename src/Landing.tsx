@@ -1,3 +1,4 @@
+import { Brand } from './Brand'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Check, FolderOpen, ArrowRight, Play } from 'lucide-react'
 import { HowItWorks } from './HowItWorks'
@@ -7,14 +8,6 @@ export const years = Array.from(
   { length: Math.max(1, currentYear - 2024) },
   (_, i) => currentYear - i,
 )
-export function Brand({ onClick }: { onClick: () => void }) {
-  return (
-    <button className="brand" onClick={onClick} aria-label="Codex Wrapped home">
-      <img width="27" height="27" alt="" src="/mark.svg" />
-      Codex Wrapped
-    </button>
-  )
-}
 export function YearSelect({ year, change }: { year: number; change: (y: number) => void }) {
   const [open, set] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
