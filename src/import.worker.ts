@@ -89,7 +89,7 @@ async function readSession(
 async function readSessions({ files, year }: Extract<ImportRequest, { kind: 'sessions' }>) {
   if (!Number.isInteger(year) || year < 2000 || year > 9999)
     throw new ImportError('Choose a year from 2000 to 9999.')
-  const collector = createCollector(year)
+  const collector = createCollector(year, { captureExcerpts: true })
   const size = files.reduce((sum, file) => sum + file.size, 0)
   let processed = 0
   let lastPercent = 0
@@ -122,12 +122,12 @@ async function readSessions({ files, year }: Extract<ImportRequest, { kind: 'ses
   }
 
   if (!readable) throw new ImportError('Could not read the selected Codex session files.')
-  const totals = collector.result()
+  const { report: totals, excerpts } = collector.preview()
   if (!totals.sessions || !totals.prompts) {
     const detail = skipped ? ' Some files or rows could not be read.' : ''
     throw new ImportError(`No Codex prompts found for ${year}.${detail}`)
   }
-  return { report: normalize(totals), skipped }
+  return { report: normalize(totals), skipped, excerpts }
 }
 
 async function readAggregate(file: File) {
@@ -146,7 +146,8 @@ async function readAggregate(file: File) {
 
 self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
   try {
-    const result = data.kind === 'aggregate' ? await readAggregate(data.file) : await readSessions(data)
+    const result =
+      data.kind === 'aggregate' ? await readAggregate(data.file) : await readSessions(data)
     reply({ kind: 'progress', percent: 100 })
     reply({ kind: 'complete', ...result })
   } catch (error) {

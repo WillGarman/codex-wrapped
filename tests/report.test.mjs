@@ -103,3 +103,16 @@ test('monthly tokens are optional and match the full year exactly',()=>{
   }
   assert.throws(()=>normalize({...old,monthlyTokens:Array(12).fill(0)}));
 });
+
+test('top prompts accept only recorded days, public models and bounded ranked totals',()=>{
+  const report=demo(2025);
+  assert.equal(report.topPrompts.length,3);
+  const [a,b,c]=report.topPrompts;
+  assert.deepEqual(normalize(report),report);
+  for (const topPrompts of [
+    [b,a], [a,b,c,c], [], [{...a,text:'private'}], [{...a,day:'2024-02-31'}],
+    [{...a,model:'custom'}], [{...a,tokens:0}], [{...a,tokens:report.tokens+1}]
+  ]) assert.throws(()=>normalize({...report,topPrompts}));
+  const {topPrompts,...old}=report;
+  assert.equal(normalize(old).topPrompts,undefined);
+});

@@ -4,11 +4,21 @@ import { Timeline, Reveal, hour, months, type Quiz } from './Timeline'
 import { ArrowLeft, ArrowRight, Play, Pause, X, Share } from 'lucide-react'
 import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
+import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
 import './story.css'
 
-const names = ['Prompts', 'Streak', 'Peak month', 'Peak hour', 'Agents', 'Models', 'Summary']
-const NUM = names.length
+const chapters = [
+  'Prompts',
+  'Streak',
+  'Peak month',
+  'Peak hour',
+  'Top prompts',
+  'Agents',
+  'Models',
+  'Summary',
+] as const
+type Chapter = (typeof chapters)[number]
 const fmt = (n: number) => n.toLocaleString('en-US')
 const count = (n: number, label: string) => fmt(n) + ' ' + label + (n === 1 ? '' : 's')
 function TokenSplit({ data }: { data: Swarm }) {
@@ -92,7 +102,7 @@ function Agents({ data }: { data?: Swarm }) {
     </div>
   )
 }
-function recapData(s: Summary) {
+function recapData(s: Summary, excerpts?: string[]) {
   const d = derive(s)
   const tokens = !!s.monthlyTokens?.some((n) => n > 0)
   const monthly = tokens ? s.monthlyTokens! : d.months
@@ -105,17 +115,24 @@ function recapData(s: Summary) {
     .slice(0, 4)
     .map(([name]) => name)
     .sort()
-  const questions: Record<number, string> = {}
+  const questions: Partial<Record<Chapter, string>> = {}
   if (monthly.filter((n) => n > 0).length > 1 && monthly.some((n) => n !== peak))
-    questions[2] = tokens
+    questions['Peak month'] = tokens
       ? 'When did you use the most tokens?'
       : 'When did you send the most prompts?'
+  if (
+    s.topPrompts &&
+    s.topPrompts.length > 1 &&
+    s.topPrompts.some((row) => row.tokens !== s.topPrompts![0].tokens) &&
+    excerpts?.some(Boolean)
+  )
+    questions['Top prompts'] = 'Which prompt used the most tokens?'
   if (
     options.length > 1 &&
     models[0][1] > (s.models.Other ?? 0) &&
     options.some((name) => s.models[name] < models[0][1])
   )
-    questions[5] = 'Which model did you prompt most?'
+    questions.Models = 'Which model did you prompt most?'
   return { d, tokens, monthly, peak, models, options, questions }
 }
 type RecapData = ReturnType<typeof recapData>
@@ -164,7 +181,17 @@ function Models({ s, data, quiz }: { s: Summary; data: RecapData; quiz: Quiz }) 
   )
 }
 
-function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; quiz: Quiz }) {
+function Page({
+  chapter,
+  s,
+  data,
+  quiz,
+}: {
+  chapter: Exclude<Chapter, 'Top prompts'>
+  s: Summary
+  data: RecapData
+  quiz: Quiz
+}) {
   const { d, monthly, tokens, peak, models, questions } = data
   const { asking, guess } = quiz
   const h = d.peakHour
@@ -177,20 +204,20 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
     stats?.maxInSession && fmt(stats.maxInSession) + ' in one session',
     stats?.peakParallel && fmt(stats.peakParallel) + ' at once',
   ].filter(Boolean)
-  const content = [
-    {
+  const content = {
+    Prompts: {
       value: s.prompts,
       title: s.prompts === 1 ? 'prompt' : 'prompts',
       desc: count(s.sessions, 'session') + ' across ' + count(d.activeDays, 'day'),
       chart: <Calendar s={s} streak={false} />,
     },
-    {
+    Streak: {
       value: d.streak,
       title: d.streak === 1 ? 'day' : 'days in a row',
       desc: 'Your longest streak in ' + s.year,
       chart: <Calendar s={s} streak />,
     },
-    {
+    'Peak month': {
       value: month,
       title: '',
       desc:
@@ -199,13 +226,13 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
         (tied ? 'Tied for your busiest month' : 'Your busiest month'),
       chart: <Timeline values={monthly} tokens={tokens} quiz={quiz} />,
     },
-    {
+    'Peak hour': {
       value: hour(h),
       title: '',
       desc: 'Your busiest hour in local time',
       chart: <Timeline clock values={s.hours} quiz={quiz} />,
     },
-    stats
+    Agents: stats
       ? {
           value: stats.spawned,
           title: stats.spawned === 1 ? 'subagent spawned' : 'subagents spawned',
@@ -226,10 +253,10 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
             : count(s.projects, 'working folder'),
           chart: <Agents />,
         },
-    {
-      value: questions[5] ? topModel : (s.tokens ?? s.prompts),
-      title: questions[5] ? '' : s.tokens !== null ? 'tokens' : 'prompts',
-      desc: questions[5] ? (
+    Models: {
+      value: questions.Models ? topModel : (s.tokens ?? s.prompts),
+      title: questions.Models ? '' : s.tokens !== null ? 'tokens' : 'prompts',
+      desc: questions.Models ? (
         <>
           {count(models[0][1], 'prompt')}
           {models[0][1] === models[1]?.[1] ? ' · Tied for first' : ''}
@@ -244,7 +271,7 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
       ),
       chart: <Models s={s} data={data} quiz={quiz} />,
     },
-    {
+    Summary: {
       value: s.year.toString(),
       title: 'in Codex',
       desc: '',
@@ -268,7 +295,7 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
         </dl>
       ),
     },
-  ][i]
+  }[chapter]
   const val =
     typeof content.value === 'string'
       ? content.value
@@ -278,10 +305,10 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
   return (
     <article className={'chapter' + (asking ? ' question' : '')}>
       <div className="chapterTitle" aria-live="polite" aria-atomic="true">
-        <div key={i + '-' + asking}>
+        <div key={chapter + '-' + asking}>
           <h2>
             {asking ? (
-              questions[i]
+              questions[chapter]
             ) : (
               <>
                 <span>{val}</span>
@@ -299,18 +326,22 @@ function Page({ i, s, data, quiz }: { i: number; s: Summary; data: RecapData; qu
 export function Story({
   s,
   isDemo,
+  excerpts,
   close,
   share,
 }: {
   s: Summary
   isDemo: boolean
+  excerpts?: string[]
   close: () => void
   share: (agents?: boolean) => void
 }) {
   const [idx, setIdx] = useState(0)
-  const data = useMemo(() => recapData(s), [s])
-  const [answers, setAnswers] = useState<Record<number, string | null>>({})
-  const asking = !!data.questions[idx] && !Object.hasOwn(answers, idx)
+  const data = useMemo(() => recapData(s, excerpts), [s, excerpts])
+  const names = s.topPrompts ? chapters : chapters.filter((name) => name !== 'Top prompts')
+  const chapter = names[idx]
+  const [answers, setAnswers] = useState<Partial<Record<Chapter, string | null>>>({})
+  const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
   const transition = useRef<ViewTransition | null>(null)
   const [paused, setPaused] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -323,7 +354,7 @@ export function Story({
   function answer(choice: string | null) {
     if (!asking) return
     elapsed.current = 0
-    setAnswers((a) => ({ ...a, [idx]: choice }))
+    setAnswers((a) => ({ ...a, [chapter]: choice }))
   }
   function toggle() {
     if (asking) {
@@ -332,7 +363,7 @@ export function Story({
     } else setPaused((p) => !p)
   }
   function go(n: number) {
-    if (n >= NUM) {
+    if (n >= names.length) {
       share()
       return
     }
@@ -341,7 +372,7 @@ export function Story({
     const connected =
       (idx <= 1 && n <= 1) ||
       (idx === 2 && n === 3 && !asking) ||
-      (idx === 3 && n === 2 && Object.hasOwn(answers, 2))
+      (idx === 3 && n === 2 && Object.hasOwn(answers, 'Peak month'))
     const change = () => setIdx(n)
     transition.current?.skipTransition()
     transition.current = null
@@ -413,7 +444,11 @@ export function Story({
           </span>
         </div>
         <nav>
-          <button className="shareButton" onClick={() => share(idx === 4)} aria-label="Share recap">
+          <button
+            className="shareButton"
+            onClick={() => share(chapter === 'Agents')}
+            aria-label="Share recap"
+          >
             <Share size={16} />
             <span>Share</span>
           </button>
@@ -440,13 +475,23 @@ export function Story({
           else if (x - r.left > r.width * 0.82) next()
         }}
       >
-        <Page
-          key={idx < 2 ? 'opening' : idx < 4 ? 'time' : idx}
-          i={idx}
-          s={s}
-          data={data}
-          quiz={{ asking, guess: answers[idx], answer }}
-        />
+        {chapter === 'Top prompts' ? (
+          <TopPrompts
+            question={data.questions[chapter]}
+            rows={s.topPrompts!}
+            excerpts={excerpts}
+            demo={isDemo}
+            quiz={{ asking, guess: answers[chapter], answer }}
+          />
+        ) : (
+          <Page
+            key={idx < 2 ? 'opening' : idx < 4 ? 'time' : idx}
+            chapter={chapter}
+            s={s}
+            data={data}
+            quiz={{ asking, guess: answers[chapter], answer }}
+          />
+        )}
       </div>
       <div className="controls">
         <button className="round" disabled={!idx} onClick={() => go(idx - 1)} aria-label="Back">
@@ -495,9 +540,9 @@ export function Story({
         <button
           className="round advance"
           onClick={next}
-          aria-label={idx === NUM - 1 ? 'Share summary' : 'Next'}
+          aria-label={idx === names.length - 1 ? 'Share summary' : 'Next'}
         >
-          {idx === NUM - 1 ? <Share size={17} /> : <ArrowRight size={18} />}
+          {idx === names.length - 1 ? <Share size={17} /> : <ArrowRight size={18} />}
         </button>
       </div>
     </main>

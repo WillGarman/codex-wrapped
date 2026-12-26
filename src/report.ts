@@ -56,7 +56,9 @@ export function tokenParts(s: Swarm) {
   }))
 }
 
+export type PromptRank = { day: string; model: string; tokens: number }
 export type Summary = {
+  topPrompts?: PromptRank[]
   monthlyTokens?: number[]
   swarm?: Swarm
   version: 1
@@ -95,6 +97,7 @@ const fields = new Set([
   'agents',
   'tokens',
   'monthlyTokens',
+  'topPrompts',
   'swarm',
   'days',
   'hours',
@@ -187,6 +190,41 @@ export function normalize(input: unknown): Summary {
   const swarm = input.swarm === undefined ? undefined : readSwarm(input.swarm)
   if (swarm && swarmTotal(swarm) !== tokens)
     throw new Error('Agent breakdown does not match the token count.')
+  let topPrompts: PromptRank[] | undefined
+  if (input.topPrompts !== undefined) {
+    const entries = input.topPrompts
+    if (
+      !Array.isArray(entries) ||
+      !entries.length ||
+      entries.length > Math.min(3, prompts) ||
+      tokens === null
+    )
+      throw new Error('Invalid prompt ranking.')
+    let remaining = swarm?.mainTokens ?? tokens
+    let previous = remaining
+    const dayCounts = { ...days },
+      modelCounts = { ...models }
+    topPrompts = Array.from(entries, (entry) => {
+      if (
+        !record(entry) ||
+        Object.keys(entry).length !== 3 ||
+        typeof entry.day !== 'string' ||
+        !dateKey(entry.day, year) ||
+        !dayCounts[entry.day] ||
+        typeof entry.model !== 'string' ||
+        normalizeModelName(entry.model) !== entry.model ||
+        !modelCounts[entry.model]
+      )
+        throw new Error('Invalid prompt entry.')
+      const used = count(entry.tokens, Math.min(remaining, previous))
+      if (!used) throw new Error('Missing prompt usage.')
+      dayCounts[entry.day]--
+      modelCounts[entry.model]--
+      remaining -= used
+      previous = used
+      return { day: entry.day, model: entry.model, tokens: used }
+    })
+  }
   return {
     version: 1,
     year,
@@ -201,6 +239,7 @@ export function normalize(input: unknown): Summary {
     models,
     ...(swarm ? { swarm } : {}),
     ...(monthlyTokens ? { monthlyTokens } : {}),
+    ...(topPrompts ? { topPrompts } : {}),
   }
 }
 
@@ -333,7 +372,20 @@ export function demo(year: number): Summary {
     }
   }
   const mainTokens = agents ? Math.round(tokens * 0.41) : tokens
+  const dates = Object.keys(days)
+  const topPrompts =
+    dates.length >= 12 && models['gpt-5.4'] >= 2 && models['gpt-5.3-codex'] >= 1
+      ? [0.54, 0.18, 0.86].map((fraction, i) => ({
+          day: dates[Math.floor(fraction * dates.length)],
+          model: i === 1 ? 'gpt-5.3-codex' : 'gpt-5.4',
+          tokens: Math.min(
+            [1482316, 937422, 412051][i],
+            Math.floor(mainTokens * [0.08, 0.052, 0.023][i]),
+          ),
+        }))
+      : undefined
   return normalize({
+    topPrompts,
     monthlyTokens,
     ...(agents
       ? {

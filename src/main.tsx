@@ -7,7 +7,7 @@ import { Story } from './Story'
 import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
 import { decodeCard, type Card } from './links'
-type Recap = { data: Summary; demo: boolean }
+type Recap = { data: Summary; demo: boolean; excerpts?: string[] }
 function cardFor({ data, demo }: Recap, showAgents = false): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
   const { streak, activeDays } = derive(data)
@@ -86,11 +86,21 @@ function App() {
     }
     open('start')
   }
-  function play(data?: Summary) {
+  function play(data?: Summary, excerpts?: string[]) {
     rememberOpener()
     open(null)
     clearHash()
-    setRecap({ data: data ?? demo(year), demo: !data })
+    setRecap({
+      data: data ?? demo(year),
+      demo: !data,
+      excerpts: data
+        ? excerpts
+        : [
+            'It still flickers on Safari.',
+            'Move the dashboard to Next.js.',
+            'Make search work offline.',
+          ],
+    })
     window.scrollTo(0, 0)
   }
   useEffect(() => {
@@ -146,6 +156,7 @@ function App() {
     return (
       <Story
         s={recap.data}
+        excerpts={recap.excerpts}
         isDemo={recap.demo}
         close={home}
         share={(agents) => setCard(cardFor(recap, agents))}

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { type Summary, compact, derive } from './report'
 import { type ModalName, YearSelect } from './Landing'
-import { readFiles } from './read'
+import { readFiles, type ImportResult } from './read'
 import type { Card } from './links'
 import './import.css'
 
@@ -23,7 +23,7 @@ type Props = {
   change: (v: number) => void
   close: () => void
   open: (n: ModalName) => void
-  play: (s?: Summary) => void
+  play: (s?: Summary, excerpts?: string[]) => void
   files: File[] | null
 }
 const how = [
@@ -42,6 +42,14 @@ const how = [
       We count local prompts in the selected calendar year, using this device’s time zone. Streaks
       count consecutive days with prompts. Projects are distinct working folders. Tool calls include
       subagent activity. Token totals include cached input when recorded.
+    </>,
+  ],
+  [
+    'How are top prompts ranked?',
+    <>
+      We count recorded main agent tokens for turns with one user prompt, including cached input. We
+      skip ambiguous turns and separate subagent threads. Open a sessions folder to reveal short
+      excerpts on your device. Summary files omit the text.
     </>,
   ],
   [
@@ -177,7 +185,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
   const [method, setMethod] = useState<'folder' | 'skill'>('folder')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState('')
-  const [result, setResult] = useState<{ report: Summary; skipped: number } | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
   const folder = useRef<HTMLInputElement>(null),
     single = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -283,7 +291,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           <p>
             Your browser reads the files you pick and calculates totals in memory. No sessions,
             prompts or reports are uploaded. There are no tracking scripts or accounts. The host,
-            Vercel, receives normal page requests. Reload to clear an imported recap.
+            Vercel, receives normal page requests. When you open local sessions, up to three prompt
+            excerpts stay in memory for the optional reveal. Reload to clear the recap.
           </p>
           <h3>Using the skill</h3>
           <p>
@@ -415,7 +424,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         {skipped > 0 && (
           <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
         )}
-        <button className="primary fill" onClick={() => play(r)}>
+        <button className="primary fill" onClick={() => play(r, result.excerpts)}>
           View recap <Play size={17} fill="currentColor" />
         </button>
         <button className="textbtn center" onClick={reset}>

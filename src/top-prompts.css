@@ -1,0 +1,213 @@
+.promptChapter .chapterTitle {
+  min-height: clamp(92px, 17svh, 172px);
+  display: grid;
+  place-items: center;
+}
+.promptList {
+  display: grid;
+  width: min(88%, 750px);
+  padding: 0;
+  list-style: none;
+  margin: clamp(24px, 5svh, 58px) auto 0;
+  gap: 10px;
+  text-align: left;
+}
+.promptList li {
+  min-width: 0;
+  position: relative;
+}
+.promptList:not(.ranked) li {
+  animation: promptIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.promptList li:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.promptList li:nth-child(3) {
+  animation-delay: 0.16s;
+}
+@keyframes promptIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.promptRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  text-align: left;
+  min-height: clamp(74px, 9.4svh, 94px);
+  padding: 10px 16px;
+  border-radius: 17px;
+  font-size: clamp(17px, 1.55vw, 22px);
+  letter-spacing: -0.028em;
+  font-weight: 460;
+  line-height: 1.36;
+}
+.promptKey {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 45px;
+  border-radius: 11px;
+  background: linear-gradient(165deg, #fff 28%, #eff4fb);
+  box-shadow:
+    inset 0 0 0 1px #b9c7da,
+    inset 0 0 0 3px #fff,
+    0 3px 0 -1px #dfe6f1,
+    0 4px 0 #b4c2d4,
+    0 6px 6px #194b8312;
+  color: #29364a;
+  font-weight: 510;
+  font-size: 19px;
+  transition:
+    translate 0.2s,
+    box-shadow 0.2s;
+}
+.promptList button:is(:hover, :focus-visible) {
+  background-color: #f5f8fe;
+}
+.promptList button:is(:hover, :focus-visible) .promptKey,
+.highest .promptKey {
+  background: linear-gradient(145deg, #2485ff, #0866ec);
+  color: white;
+  box-shadow:
+    inset 0 0 0 1px #116ae2,
+    inset 0 0 0 3px #ffffff45,
+    0 4px 0 #064cbf,
+    0 6px 8px #146ae226;
+}
+.promptList button:is(:hover, :focus-visible) .promptKey {
+  translate: 0 -2px;
+}
+.promptList button:active .promptKey {
+  translate: 0 2px;
+}
+.promptLine {
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 20px;
+}
+.snippet {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.promptDate {
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 420;
+}
+.promptAmount {
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: promptIn 0.45s 0.32s both;
+}
+.promptAmount span {
+  font-weight: 420;
+  color: var(--muted);
+}
+.promptTrack {
+  grid-column: 1/-1;
+  height: 6px;
+  border-radius: 6px;
+  background: #eff3f9;
+  overflow: hidden;
+}
+.promptTrack i {
+  display: block;
+  height: 100%;
+  background: #9cc6ff;
+  transform-origin: left;
+  animation: models 0.95s cubic-bezier(0.21, 0.79, 0.25, 1) both;
+  border-radius: 6px;
+}
+.ranked li {
+  background: var(--paper);
+}
+.highest {
+  z-index: 1;
+}
+.highest .promptTrack i {
+  background: #1374fb;
+}
+.promptTools {
+  margin: clamp(18px, 4vh, 46px) auto 0;
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.verdict {
+  animation: rise 0.42s 0.52s both;
+}
+@media (max-width: 650px) {
+  .promptList {
+    width: 92%;
+    gap: 6px;
+  }
+  .promptRow {
+    padding: 9px 9px;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 14px;
+    font-size: 16px;
+  }
+  .promptKey {
+    width: 36px;
+    height: 34px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+  .promptLine {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .promptDate:empty {
+    display: none;
+  }
+  .promptDate,
+  .promptAmount {
+    font-size: 13px;
+  }
+  .promptTrack {
+    height: 4px;
+  }
+  .promptTools .reveal,
+  .verdict {
+    font-size: 13px;
+    padding: 10px 6px;
+  }
+  .promptTools {
+    column-gap: 4px;
+  }
+  .promptChapter .chapterTitle {
+    min-height: 96px;
+  }
+  .promptChapter .chapterTitle p {
+    font-size: 14px;
+    margin-top: 9px;
+  }
+}
+@media (max-height: 720px) {
+  .tap:has(.promptChapter) {
+    padding: 10px 0;
+  }
+  .promptChapter .promptList {
+    margin-top: 14px;
+  }
+  .promptChapter .promptTools {
+    margin-top: 12px;
+  }
+}

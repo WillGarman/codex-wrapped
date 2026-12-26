@@ -3,9 +3,10 @@ import type { Summary } from './report'
 export type ImportRequest =
   { kind: 'aggregate'; file: File } | { kind: 'sessions'; files: File[]; year: number }
 
+export type ImportResult = { report: Summary; skipped: number; excerpts?: string[] }
 export type ImportReply =
   | { kind: 'progress'; percent: number }
-  | { kind: 'complete'; report: Summary; skipped: number }
+  | ({ kind: 'complete' } & ImportResult)
   | { kind: 'error'; message: string }
 
 const MAX_REPORT_BYTES = 256 * 1024
@@ -39,7 +40,9 @@ function chooseImport(files: File[], year: number): ImportRequest {
     return { kind: 'aggregate', file: reports[0] }
   }
   if (!sessions.length)
-    throw new Error('No Codex session files found. Choose a sessions folder or session JSONL files.')
+    throw new Error(
+      'No Codex session files found. Choose a sessions folder or session JSONL files.',
+    )
   return { kind: 'sessions', files: sessions, year }
 }
 
@@ -48,7 +51,7 @@ export async function readFiles(
   year: number,
   progress: (percent: number) => void,
   signal: AbortSignal,
-): Promise<{ report: Summary; skipped: number }> {
+): Promise<ImportResult> {
   const cancelled = () => new DOMException('Import cancelled.', 'AbortError')
   if (signal.aborted) throw cancelled()
   const request = chooseImport(files, year)
@@ -91,7 +94,7 @@ export async function readFiles(
       }
       stop()
       if (data.kind === 'error') reject(new Error(data.message))
-      else resolve({ report: data.report, skipped: data.skipped })
+      else resolve({ report: data.report, skipped: data.skipped, excerpts: data.excerpts })
     }
     worker.onerror = (event) => {
       event.preventDefault()

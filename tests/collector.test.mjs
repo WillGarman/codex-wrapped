@@ -92,6 +92,7 @@ test("deduplicates archive copies, user events, tools, and mirrored token totals
   assert.deepEqual(report, {
     version: 1, year, sessions: 1, prompts: 3, projects: 1, tools: 2, agents: 1, tokens: 30,
     monthlyTokens: [0,0,0,30,0,0,0,0,0,0,0,0],
+    topPrompts: [{day:"2026-04-07",model:"gpt-6.2-sol",tokens:30}],
     days: { "2026-04-07": 3 }, hours, models: { Other: 2, "gpt-6.2-sol": 1 },
   });
   assert.ok(!JSON.stringify(report).includes(privateText));
@@ -440,4 +441,62 @@ test("monthly reconciliation keeps the larger source when snapshots span several
   ]);
   assert.equal(c.result().monthlyTokens[3],40);
   assert.equal(c.result().tokens,40);
+});
+
+test("ranks three uniquely attributable turns across files and keeps excerpts out of JSON", () => {
+  const collector = createCollector(year, {captureExcerpts:true});
+  const response = (id,n) => entry("token_usage_record",{response_id:id,usage:{total_tokens:n}});
+  const start = (turn_id) => event("task_started",{turn_id});
+  const first = [
+    meta("first",{source:"cli",model:"gpt-5.4"}),
+    start("a"),event("user_message",{message:privateText}),
+    snapshot(60,60),response("one",60),response("one",60),response("two",30),
+    start("b"),event("user_message",{message:"ambiguous"}),event("user_message",{message:"extra"}),response("three",1000),
+    start("c"),entry("response_item",{type:"message",role:"user",content:[{type:"input_text",text:"Legacy entry"}]}),response("four",40),
+    start("d"),event("user_message",{message:"Small"}),response("five",5),
+    start("e"),event("user_message",{message:"Hidden"}),response("six",22),
+  ];
+  read(collector,first);
+  read(collector,first);
+  read(collector,[meta("second",{source:"vscode"}),start("a"),
+    event("item_completed",{item:{type:"UserMessage",id:"m",content:[{type:"text",text:"Newest entry"}]}}),
+    response("seven",80)]);
+  read(collector,[meta("agent",{thread_source:"subagent"}),start("a"),event("user_message",{message:"agent"}),response("eight",8000)]);
+  const {report,excerpts}=collector.preview();
+  assert.deepEqual(report.topPrompts.map(row=>row.tokens),[90,80,40]);
+  assert.deepEqual(excerpts,[privateText,"Newest entry","Legacy entry"]);
+  assert.equal(report.tokens,9237);
+  assert.deepEqual(collector.result(),report);
+  assert.ok(!JSON.stringify(report).includes(privateText));
+  const noText=createCollector(year);
+  read(noText,first);
+  assert.deepEqual(noText.preview().excerpts,[]);
+  assert.ok(!JSON.stringify(noText.result()).includes(privateText));
+});
+
+test("skips unscoped, inherited, prior-year and unresolved usage when ranking",()=>{
+  const c=createCollector(year);
+  read(c,[meta("unknown"),event("user_message"),snapshot(15,15)]);
+  read(c,[meta("other"),event("task_started",{turn_id:"a"}),event("user_message"),
+    event("task_started",{turn_id:"b"}),event("user_message"),snapshot(500,20)]);
+  read(c,[meta("earlier",{},previousYear),event("task_started",{turn_id:"early"},previousYear),
+    event("user_message",{},previousYear),snapshot(25,25,thisYear)]);
+  read(c,[meta("late"),event("task_started",{turn_id:"late"}),snapshot(400,400),event("user_message",{},afternoon)]);
+  read(c,[meta("child"),event("task_started",{turn_id:"worker"}),event("user_message"),snapshot(6000,6000)]);
+  read(c,[meta("parent"),event("collab_agent_spawn_end",{new_thread_id:"child"})]);
+  assert.equal(c.result().topPrompts,undefined);
+  assert.equal(c.result().tokens,6940);
+});
+
+test("the command line exports ranked counts without any prompt excerpts",async t=>{
+  const home=await sandbox(t);
+  await mkdir(join(home,"sessions"));
+  const lines=[meta("cli",{source:"cli"}),event("task_started",{turn_id:"q"}),event("user_message",{message:privateText}),snapshot(130,130)];
+  await writeFile(join(home,"sessions","rollout.jsonl"),lines.map(JSON.stringify).join("\n"));
+  const output=run(home,"--year","2026");
+  assert.equal(output.status,0);
+  const r=JSON.parse(output.stdout);
+  assert.equal(r.topPrompts[0].tokens,130);
+  assert.deepEqual(Object.keys(r.topPrompts[0]).sort(),["day","model","tokens"]);
+  assert.ok(!output.stdout.includes(privateText));
 });

@@ -553,3 +553,106 @@ test('autoplay waits at a question and resumes for a full chapter after the reve
   await expect(page.getByRole('button', { name: 'Pause story' })).toBeVisible()
   await expect(page.getByRole('heading')).toHaveText('10 PM', { timeout: 8500 })
 })
+
+test('answers with the keyboard and reorders the example into a ranked list', async ({ page }) => {
+  await page.goto('/')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('View example')
+  await click('Go to Top prompts')
+  await expect(page.getByRole('heading')).toHaveText('Which prompt used the most tokens?')
+  await expect(page.locator('.promptRow')).toHaveCount(3)
+  await expect(page.locator('.promptAmount')).toHaveCount(0)
+  await expect(page.locator('.snippet').nth(1)).toHaveText('It still flickers on Safari.')
+  await page.keyboard.press('b')
+  await expect(page.getByRole('heading')).toHaveText('Your top 3 prompts')
+  await expect(page.getByRole('status')).toHaveText('You got it')
+  await expect(page.locator('.snippet').first()).toHaveText('It still flickers on Safari.')
+  await expect(page.locator('.promptAmount')).toHaveText([
+    '1,482,316 tokens',
+    '937,422 tokens',
+    '412,051 tokens',
+  ])
+  await click('Next')
+  await expect(page.getByRole('heading')).toContainText('subagents spawned')
+  await click('Back')
+  await expect(page.locator('.promptAmount')).toHaveCount(3)
+})
+
+test('local prompt excerpts require a deliberate reveal and never enter a card', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 320, height: 667 })
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const stamp = (n: number) => '2026-04-0' + n + 'T12:00:00Z'
+  const lines = [
+    row(stamp(1), 'session_meta', { id: 'synthetic', source: 'cli', model: 'gpt-5.4' }),
+  ]
+  for (const [i, message] of [
+    'First choice',
+    privateMarker + ' token=do-not-display',
+    'Third choice',
+  ].entries()) {
+    const turn_id = 'q' + i,
+      t = stamp(i + 1)
+    lines.push(
+      row(t, 'event_msg', { type: 'task_started', turn_id }),
+      row(t, 'event_msg', { type: 'user_message', message }),
+      row(t, 'token_usage_record', { turn_id, usage: { total_tokens: [50, 440, 120][i] } }),
+    )
+  }
+  await page.goto('/')
+  await click('Open sessions')
+  await selectFile(page, 'Import summary JSON', {
+    name: 'rollout-synthetic.jsonl',
+    mimeType: 'application/x-ndjson',
+    buffer: Buffer.from(lines.join('\n')),
+  })
+  await click('View recap')
+  await click('Go to Top prompts')
+  await expect(page.locator('body')).not.toContainText(privateMarker)
+  await expect(page.getByRole('button', { name: 'Show prompt text' })).toBeInViewport()
+  await click('Show prompt text')
+  await expect(page.locator('.snippet').nth(1)).toContainText(privateMarker)
+  await expect(page.locator('body')).not.toContainText('do-not-display')
+  await expect(page.locator('.advance')).toBeInViewport()
+  await page.locator('button.promptRow').first().click()
+  await expect(page.getByRole('status')).toHaveText('Your pick ranked #3')
+  await expect(page.locator('.promptAmount').first()).toHaveText('440 tokens')
+  await click('Next')
+  await click('Back')
+  await expect(page.locator('body')).not.toContainText(privateMarker)
+  await click('Show prompt text')
+  await click('Share recap')
+  await expect(page.locator('body')).not.toContainText(privateMarker)
+  await click('Copy link')
+  await expect(page.getByRole('status')).toHaveText('Link copied')
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  const data = JSON.parse(Buffer.from(new URL(url).hash.slice(6), 'base64url').toString())
+  expect(data).toHaveLength(13)
+  expect(data.every(Number.isSafeInteger)).toBe(true)
+  expect(data).not.toContain(440)
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+})
+
+test('a summary shows counts without excerpts or a quiz, and missing rankings omit the slide', async ({
+  page,
+}) => {
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await page.goto('/')
+  const load = async (body: unknown) => {
+    await click('Open sessions')
+    await selectFile(page, 'Import summary JSON', summaryFile(body))
+    await click('View recap')
+  }
+  await load(summary)
+  await expect(page.getByRole('button', { name: 'Go to Top prompts' })).toHaveCount(0)
+  await click('Close story')
+  await load({ ...summary, topPrompts: [{ day: '2025-03-08', model: 'gpt-5.4', tokens: 155 }] })
+  await click('Go to Top prompts')
+  await expect(page.getByRole('heading')).toHaveText('Your top prompt')
+  await expect(page.locator('.promptAmount')).toHaveText('155 tokens')
+  await expect(page.getByRole('button', { name: 'Show prompt text' })).toHaveCount(0)
+  await expect(page.locator('button.promptRow')).toHaveCount(0)
+})

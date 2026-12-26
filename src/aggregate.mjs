@@ -1,3 +1,4 @@
+import { consider, excerptOf } from './prompt-ranks.mjs'
 import { roleOf, summarizeSwarm } from './swarm.mjs'
 import { normalizeModelName } from './models.mjs'
 
@@ -112,14 +113,24 @@ function tallyUsage({ legacy, responses }, months) {
   const matched = unmatched.length < legacy.length
   // With no match a skipped snapshot may span several responses. Keep the
   // larger observed stream, just as for the annual total.
+  let total = 0,
+    first = Infinity,
+    uncertain = false
   function include(records) {
-    for (const { amount, month } of records) months[month] = add(months[month], amount)
+    for (const { amount, time, ambiguous } of records) {
+      uncertain ||= ambiguous
+      const month = new Date(time).getMonth()
+      months[month] = add(months[month], amount)
+      total = add(total, amount)
+      if (amount > 0) first = Math.min(first, time)
+    }
   }
   if (matched || newTotal >= oldTotal) include(responses)
   if (matched || oldTotal > newTotal) include(unmatched)
+  return { total, first, uncertain }
 }
 
-function summarizeFile(year, include) {
+function summarizeFile(year, captureExcerpts, include) {
   const yearStart = new Date(year, 0, 1).getTime()
   const yearEnd = new Date(year + 1, 0, 1).getTime()
   const turns = new Map()
@@ -163,11 +174,11 @@ function summarizeFile(year, include) {
 
   function getTurn(id) {
     if (!id) return (turn ??= {})
-    if (!turns.has(id)) turns.set(id, {})
+    if (!turns.has(id)) turns.set(id, { scoped: true })
     return turns.get(id)
   }
 
-  function recordPrompt(target, id, time, turnId) {
+  function recordPrompt(target, id, time, turnId, input) {
     if (!Number.isFinite(time)) return
     const key = id ?? Symbol()
     if (target.has(key) && target.get(key).time <= time) return
@@ -175,6 +186,7 @@ function summarizeFile(year, include) {
       time,
       context: getTurn(turnId),
       fallbackModel: lastModel,
+      excerpt: captureExcerpts && !backgroundSession && isInYear(time) ? excerptOf(input) : '',
     })
   }
 
@@ -192,9 +204,9 @@ function summarizeFile(year, include) {
     calls.set(key, { spawn, time, outcome })
   }
 
-  function recordUsage(source, context, amount, time) {
+  function recordUsage(source, context, amount, time, ambiguous = false) {
     if (!usageByTurn.has(context)) usageByTurn.set(context, { legacy: [], responses: [] })
-    usageByTurn.get(context)[source].push({ amount, month: new Date(time).getMonth() })
+    usageByTurn.get(context)[source].push({ amount, time, ambiguous })
     active = true
   }
 
@@ -210,8 +222,11 @@ function summarizeFile(year, include) {
     } else if (snapshot < previousLegacyUsage) {
       delta = Math.min(last ?? 0, snapshot)
     }
+    // The first cumulative snapshot may include earlier turns. It still
+    // belongs in annual usage but cannot be credited to this prompt alone.
+    const ambiguous = previousLegacyUsage === undefined && turns.size > 1 && delta > (last ?? 0)
     previousLegacyUsage = snapshot
-    if (isInYear(time)) recordUsage('legacy', getTurn(turnId), delta, time)
+    if (isInYear(time)) recordUsage('legacy', getTurn(turnId), delta, time, ambiguous)
   }
 
   function isInYear(time) {
@@ -302,7 +317,7 @@ function summarizeFile(year, include) {
           typeof firstText !== 'string' ||
           !/^\s*<(?:environment_context|user_instructions|permissions)\b/.test(firstText)
         ) {
-          recordPrompt(responsePrompts, identity(payload.id), time, turnId)
+          recordPrompt(responsePrompts, identity(payload.id), time, turnId, payload.content)
         }
       }
       if (responseCalls.has(payload.type)) {
@@ -313,7 +328,7 @@ function summarizeFile(year, include) {
     }
 
     if (payload.type === 'task_started' || payload.type === 'turn_started') {
-      turn = turnId ? getTurn(turnId) : {}
+      turn = turnId ? getTurn(turnId) : { scoped: true }
       if (turnId && Number.isFinite(time)) turn.started = time
     } else if (
       payload.type === 'task_complete' ||
@@ -329,11 +344,17 @@ function summarizeFile(year, include) {
       }
       turn = undefined
     } else if (payload.type === 'user_message') {
-      recordPrompt(userPrompts, identity(payload.message_id), time, turnId)
+      recordPrompt(
+        userPrompts,
+        identity(payload.message_id) ?? identity(payload.client_id),
+        time,
+        turnId,
+        payload.message,
+      )
     } else if (payload.type === 'item_completed' || payload.type === 'item_started') {
       const item = payload.item
       if (payload.type === 'item_completed' && item?.type === 'UserMessage') {
-        recordPrompt(completedPrompts, identity(item.id), time, turnId)
+        recordPrompt(completedPrompts, identity(item.id), time, turnId, item.content)
       } else if (item?.type === 'SubAgentActivity' && item.kind === 'started') {
         recordActivity(item.id, item.agent_thread_id, time)
       } else if (toolItems.has(item?.type)) {
@@ -388,11 +409,19 @@ function summarizeFile(year, include) {
       if (call.spawn && call.outcome !== false) agents += 1
     }
     active ||= tools > 0
+    const monthlyTokens = Array(12).fill(0)
+    const top = []
+    for (const [context, usage] of usageByTurn) {
+      context.usage = tallyUsage(usage, monthlyTokens)
+    }
     if (!backgroundSession) {
       const seenTurns = new Set()
       for (const source of [userPrompts, completedPrompts, responsePrompts]) {
         const records = [...source.values()].filter(({ context }) => !seenTurns.has(context))
-        for (const { time, context, fallbackModel } of records) {
+        // Several human messages in one turn share a usage counter. Exclude
+        // those turns instead of assigning their total to any one message.
+        for (const record of records) record.context.messages = (record.context.messages ?? 0) + 1
+        for (const { time, context, fallbackModel, excerpt } of records) {
           seenTurns.add(context)
           if (!isInYear(time)) continue
           const date = new Date(time)
@@ -400,6 +429,16 @@ function summarizeFile(year, include) {
             .map((part) => String(part).padStart(2, '0'))
             .join('-')
           const model = context.model ?? fallbackModel
+          const usage = context.usage
+          if (
+            context.scoped &&
+            context.messages === 1 &&
+            usage?.total > 0 &&
+            !usage.uncertain &&
+            time <= usage.first
+          ) {
+            consider(top, { day, time, model, tokens: usage.total, excerpt })
+          }
           const project = context.workspace ?? sessionWorkspace
           days.set(day, (days.get(day) ?? 0) + 1)
           models.set(model, (models.get(model) ?? 0) + 1)
@@ -411,11 +450,10 @@ function summarizeFile(year, include) {
       active ||= prompts > 0
       if (active && workspaces.size === 0 && sessionWorkspace) workspaces.add(sessionWorkspace)
     }
-    const monthlyTokens = Array(12).fill(0)
-    for (const usage of usageByTurn.values()) tallyUsage(usage, monthlyTokens)
     const total = usageByTurn.size ? monthlyTokens.reduce(add, 0) : null
     include(sessionId, {
       recognized,
+      top,
       role,
       parent,
       root,
@@ -439,14 +477,14 @@ function summarizeFile(year, include) {
   return { line, finish }
 }
 
-export function createCollector(year) {
+export function createCollector(year, { captureExcerpts = false } = {}) {
   if (!Number.isInteger(year) || year < 2000 || year > 9999) {
     throw new RangeError('Choose a four-digit year from 2000 to 9999.')
   }
   const files = new Map()
 
   function startFile() {
-    return summarizeFile(year, (id, summary) => {
+    return summarizeFile(year, captureExcerpts, (id, summary) => {
       if (summary.recognized === 0) return
       const key = id ?? Symbol()
       const previous = files.get(key)
@@ -460,7 +498,8 @@ export function createCollector(year) {
     })
   }
 
-  function result() {
+  function preview() {
+    const top = []
     let sessions = 0
     let prompts = 0
     let tools = 0
@@ -487,6 +526,7 @@ export function createCollector(year) {
         })
       }
       if (children.has(id)) continue
+      for (const row of file.top) consider(top, row)
       sessions += file.session
       prompts += file.prompts
       for (const project of file.workspaces) projects.add(project)
@@ -499,8 +539,10 @@ export function createCollector(year) {
     }
 
     const swarm = summarizeSwarm(files, year, tokens)
-    return {
+    const topPrompts = top.map(({ day, model, tokens }) => ({ day, model, tokens }))
+    const report = {
       version: 1,
+      ...(top.length ? { topPrompts } : {}),
       ...(swarm ? { swarm } : {}),
       year,
       sessions,
@@ -514,7 +556,8 @@ export function createCollector(year) {
       hours,
       models: sortedRecord(models),
     }
+    return { report, excerpts: captureExcerpts ? top.map((row) => row.excerpt) : [] }
   }
 
-  return { startFile, result }
+  return { startFile, result: () => preview().report, preview }
 }
