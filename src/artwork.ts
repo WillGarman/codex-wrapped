@@ -1,180 +1,179 @@
 import type { Card } from './links'
 import { compact } from './report'
+import { drawKeys, keyWidth, keyHeight } from './keys'
 export const palettes = [
-  ['Cobalt', '#1e4aff', '#ffffff', '#cdff52'],
-  ['Lime', '#cdff52', '#141416', '#141416'],
-  ['Tangerine', '#ff784e', '#151417', '#151417'],
-  ['Bubblegum', '#ff96c5', '#16111c', '#16111c'],
-  ['Midnight', '#171722', '#faf9f5', '#bdadff'],
+  ['White', '#ffffff', '#13161a', '#136ae1'],
+  ['Ice', '#eaf3ff', '#102349', '#1162d1'],
+  ['Blue', '#0f68e7', '#ffffff', '#ffffff'],
+  ['Slate', '#253148', '#f4f8ff', '#acccff'],
+  ['Black', '#161719', '#ffffff', '#93bfff'],
 ]
 export const formats = ['Square', 'Story', 'Wide']
-export const layouts = ['Poster', 'Stats', 'Ticket', 'Bento']
+export const layouts = ['Keys', 'Type', 'List', 'Grid']
 export const sizes = [
   [1200, 1200],
   [1080, 1920],
   [1600, 900],
 ] as const
-const asset = new Image()
-asset.src = '/bot.svg'
 export async function paint(canvas: HTMLCanvasElement, data: Card) {
-  await Promise.all([
-    asset.decode(),
-    document.fonts.load('900 80px Archivo'),
-    document.fonts.load('600 30px Plex'),
-  ])
-  const [w, h] = sizes[data.format]
-  const portrait = data.format === 1,
+  await Promise.all(['440', '510', '560'].map((w) => document.fonts.load(w + ' 58px Inter')))
+  const [w, h] = sizes[data.format],
+    portrait = data.format === 1,
     wide = data.format === 2
-  const [, bg, fg, accent] = palettes[data.color],
-    ticket = data.style === 2,
-    bento = data.style === 3,
-    stats = data.style === 1
-  const ctx = canvas.getContext('2d')!
+  const [, bg, ink, accent] = palettes[data.color],
+    style = data.style
   canvas.width = w
   canvas.height = h
-  const pad = wide ? 70 : 68,
-    mid = w / 2
-  function box(x: number, y: number, width: number, height: number, c: string, r = 0) {
-    ctx.fillStyle = c
-    ctx.beginPath()
-    ctx.roundRect(x, y, width, height, r)
-    ctx.fill()
-  }
-  function text(
-    t: string,
+  const c = canvas.getContext('2d')!,
+    pad = wide ? 80 : 70
+  function label(
+    str: string,
     x: number,
     y: number,
     size: number,
-    max: number,
-    c = fg,
-    align: CanvasTextAlign = 'center',
-    mono = false,
+    space: number,
+    align: CanvasTextAlign = 'left',
+    col = ink,
+    weight = 510,
   ) {
-    ctx.fillStyle = c
-    ctx.textAlign = align
-    ctx.textBaseline = 'middle'
-    ctx.font = mono ? '600 ' + size + 'px Plex' : '900 ' + size + 'px Archivo'
-    ctx.wordSpacing = (mono ? 0 : size * 0.046) + 'px'
-    ctx.letterSpacing = (mono ? size * 0.025 : -size * 0.048) + 'px'
-    if (ctx.measureText(t).width > max) {
-      const n = (size * max) / ctx.measureText(t).width
-      ctx.font = mono ? '600 ' + n + 'px Plex' : '900 ' + n + 'px Archivo'
-      ctx.wordSpacing = (mono ? 0 : n * 0.046) + 'px'
-      ctx.letterSpacing = (mono ? n * 0.025 : -n * 0.048) + 'px'
+    c.fillStyle = col
+    c.textAlign = align
+    c.textBaseline = 'middle'
+    function setFont(px: number) {
+      c.font = weight + ' ' + px + 'px Inter'
+      c.letterSpacing = -px * (px > 70 ? 0.052 : 0.025) + 'px'
     }
-    ctx.fillText(t, x, y, max)
+    setFont(size)
+    const actual = c.measureText(str).width
+    if (actual > space) setFont((size * space) / actual)
+    c.fillText(str, x, y)
   }
-  function star(x: number, y: number, size: number, color: string) {
-    ctx.fillStyle = color
-    for (const [i, v] of [1, 1, 3, 5, 9, 5, 3, 1, 1].entries()) {
-      ctx.fillRect(x - (size * v) / 18, y + (size * (i - 4.5)) / 9, (size * v) / 9, Math.ceil(size / 9))
-    }
+  function rule(x: number, y: number, width: number) {
+    c.fillStyle = ink + '30'
+    c.fillRect(x, y, width, 2)
   }
-  function bot(x: number, y: number, width: number) {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(-0.095)
-    ctx.drawImage(asset, -width / 2, -width * 0.386, width, width * 0.772)
-    ctx.restore()
-    star(x - width * 0.43, y - width * 0.39, width * 0.16, accent)
-    star(x + width * 0.57, y + width * 0.18, width * 0.12, fg)
-    star(x + width * 0.47, y - width * 0.32, width * 0.08, accent)
-  }
-  box(0, 0, w, h, bg)
-  const headerY = portrait ? 131 : wide ? 69 : 87
-  const brand = ticket ? '>_ WRAPPED / ' + data.year : '>_ CODEX WRAPPED'
-  text(brand, pad, headerY, portrait ? 39 : 32, w * 0.57, fg, 'left', true)
-  text(
-    (data.demo ? 'DEMO  /  ' : '') + (ticket ? 'NO. 01' : data.year),
-    w - pad,
-    headerY,
-    32,
-    w * 0.27,
-    fg,
-    'right',
-    true,
-  )
+  c.fillStyle = bg
+  c.fillRect(0, 0, w, h)
+  const sy = portrait ? 152 : 93
+  label('Codex Wrapped', pad, sy, 42, w * 0.52, 'left', ink, 560)
+  label((data.demo ? 'Example · ' : '') + data.year, w - pad, sy, 37, w * 0.38, 'right')
   const metrics = [
     ['Prompts', data.prompts],
     ['Sessions', data.sessions],
     ['Active days', data.activeDays],
-    ['Best streak', data.streak],
-    ['Agents', data.agents],
+    ['Agent launches', data.agents],
+    ['Tool calls', data.tools],
+    ['Longest streak', data.streak],
     ['Tokens', data.tokens],
   ] as const
-  const list = stats ? [['Tool calls', data.tools] as const, ...metrics.slice(1)] : metrics
-  const key = stats ? data.prompts.toLocaleString('en-US') : data.persona
-  const sub = stats
-    ? 'PROMPTS   /   ' + data.persona.toUpperCase()
-    : data.tools.toLocaleString('en-US') + ' TOOL CALLS'
-  const startY = portrait ? 960 : wide ? 395 : 565
-  const endY = portrait ? 1595 : wide ? 725 : 990
-  const cols = portrait ? 2 : 3
-  const dw = (w - pad * 2) / cols,
-    dh = (endY - startY) / (6 / cols)
-  if (ticket) {
-    for (let i = pad; i < w - pad; i += 24) box(i, headerY + 56, 12, 3, fg)
-    text(
-      key,
-      pad,
-      portrait ? 420 : wide ? 255 : 306,
-      portrait ? 202 : wide ? 144 : 167,
-      w * (portrait ? 0.85 : 0.63),
-      accent,
-      'left',
-    )
-    text(sub, pad, portrait ? 580 : wide ? 355 : 454, portrait ? 42 : 34, w * 0.67, fg, 'left', true)
-    if (portrait) bot(w / 2, 777, 305)
-    else bot(w * 0.815, wide ? 250 : 332, wide ? 240 : 272)
-  } else if (portrait) {
-    text(key, mid, 355, 203, w - 2 * pad, accent)
-    text(sub, mid, 491, 36, w - 2 * pad, fg, 'center', true)
-    bot(mid, 740, 440)
+  function fmt(n: number | null, key: string) {
+    if (n === null) return '—'
+    const v = n > 999999 ? compact(n) : n.toLocaleString('en-US')
+    return key === 'Longest streak' ? v + (n === 1 ? ' day' : ' days') : v
+  }
+  const footer = h - (portrait ? 138 : 72)
+  if (style === 2) {
+    const start = sy + (portrait ? 155 : wide ? 78 : 110),
+      r = (footer - start - (portrait ? 112 : 55)) / 7
+    metrics.forEach(([key, n], i) => {
+      const y = start + i * r
+      rule(pad, y, w - 2 * pad)
+      label(key, pad, y + r * 0.52, portrait ? 54 : wide ? 36 : 43, w * 0.46, 'left', ink, 440)
+      label(
+        fmt(n, key),
+        w - pad,
+        y + r * 0.52,
+        portrait ? 68 : wide ? 42 : 58,
+        w * 0.4,
+        'right',
+        accent,
+      )
+    })
   } else {
-    const keySize = stats ? (wide ? 228 : 215) : wide ? 170 : 183
-    text(key, pad, wide ? 231 : 286, keySize, w * (wide ? 0.63 : 0.57), accent, 'left')
-    text(sub, pad, wide ? 353 : 442, wide ? 36 : 32, w * 0.57, fg, 'left', true)
-    bot(w * (wide ? 0.798 : 0.775), wide ? 230 : 316, wide ? 294 : 318)
-  }
-  if (!bento && !ticket) box(pad, startY - 3, w - 2 * pad, 3, fg)
-  for (let i = 0; i < 6; i++) {
-    const col = i % cols,
-      row = Math.floor(i / cols),
-      x = pad + col * dw,
-      y = startY + row * dh
-    const [label, n] = list[i]
-    const num = n === null ? '—' : n > 99999 ? compact(n) : n.toLocaleString('en-US')
-    if (bento) box(x + 6, y + 6, dw - 12, dh - 12, fg, 30)
-    if (ticket) {
-      for (let j = 0; j < dw - 16; j += 24) box(x + j, y, 12, 3, fg)
+    const top = portrait ? 881 : wide ? 398 : 578
+    const bottom = footer - (portrait ? 100 : 45)
+    const total = data.prompts.toLocaleString('en-US')
+    const y = (sy + top) * 0.5
+    if (style === 0 || style === 4) {
+      const scale = ((portrait ? 1.04 : wide ? 0.78 : 0.9) * w) / (2 * keyWidth * 0.82)
+      const k = portrait ? 1.23 : scale
+      c.save()
+      c.translate(
+        (portrait ? w / 2 : w * 0.74) - (keyWidth * k) / 2,
+        (portrait ? y - 154 : y) - (keyHeight * k) / 2,
+      )
+      c.scale(k, k)
+      drawKeys(c, data.year, -1, -1, false)
+      c.restore()
+      const left = portrait ? w / 2 : pad,
+        align = portrait ? 'center' : 'left'
+      label(
+        total,
+        left,
+        portrait ? y + 113 : y - 30,
+        portrait ? 163 : wide ? 146 : 142,
+        portrait ? w * 0.92 : w * 0.46,
+        align,
+        accent,
+      )
+      label(
+        data.prompts === 1 ? 'prompt' : 'prompts',
+        left,
+        portrait ? y + 251 : y + (wide ? 81 : 91),
+        portrait ? 58 : 49,
+        w * 0.45,
+        align,
+        ink,
+        440,
+      )
+    } else {
+      label(
+        total,
+        w / 2,
+        y - (portrait ? 42 : 32),
+        portrait ? 310 : wide ? 177 : 228,
+        w - pad * 2,
+        'center',
+        accent,
+      )
+      label(
+        data.prompts === 1 ? 'prompt' : 'prompts',
+        w / 2,
+        y + (portrait ? 187 : wide ? 108 : 130),
+        portrait ? 64 : 47,
+        w * 0.7,
+        'center',
+        ink,
+        440,
+      )
     }
-    const c = bento ? bg : fg
-    const at = ticket ? x : x + dw / 2
-    text(num, at, y + dh * 0.43, wide ? 78 : 91, dw - 47, c, ticket ? 'left' : 'center', ticket)
-    text(
-      label.toUpperCase() + (i === 3 ? ' (DAYS)' : ''),
-      at,
-      y + dh * 0.756,
-      wide ? 25 : 27,
-      dw - 30,
-      c,
-      ticket ? 'left' : 'center',
-      true,
-    )
+    const cols = portrait ? 2 : 3,
+      dx = (w - 2 * pad) / cols,
+      dy = (bottom - top) / (6 / cols)
+    if (style !== 3) rule(pad, top, w - 2 * pad)
+    metrics.slice(1).forEach(([key, n], i) => {
+      const x = pad + (i % cols) * dx,
+        y = top + Math.floor(i / cols) * dy
+      if (style === 3) {
+        c.fillStyle = ink + '12'
+        c.beginPath()
+        c.roundRect(x + 6, y + 6, dx - 12, dy - 12, 26)
+        c.fill()
+      }
+      const point = style === 3 ? x + dx / 2 : x + 3,
+        align = style === 3 ? 'center' : 'left'
+      label(fmt(n, key), point, y + dy * 0.415, portrait ? 80 : wide ? 61 : 63, dx - 39, align)
+      label(
+        key,
+        point,
+        y + dy * 0.714,
+        portrait ? 36 : wide ? 31 : 30,
+        dx - 20,
+        align,
+        ink + 'b9',
+        440,
+      )
+    })
   }
-  const footerY = portrait ? h - 188 : h - 115
-  text('codexwrapped.com', mid, footerY, 31, w * 0.65, fg, 'center', true)
-  if (ticket) {
-    for (let x = pad; x < w - pad;) {
-      const stripe = 3 + ((x * 73) % 13)
-      box(x, h - 69, stripe, 50, fg)
-      x += stripe + 4 + (x % 7)
-    }
-  } else {
-    const unit = w / (wide ? 38 : 30)
-    ctx.globalAlpha = 0.23
-    for (let i = 0; i < w / unit; i++)
-      box(i * unit, h - unit * ((i % 2) + 1), Math.ceil(unit), Math.ceil(unit), fg)
-    ctx.globalAlpha = 1
-  }
+  label('codexwrapped.com', pad, footer, portrait ? 35 : 30, w * 0.48, 'left', ink + 'a9', 440)
 }

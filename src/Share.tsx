@@ -26,7 +26,9 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
     if (preview && preview.bottom < 80)
       canvas.current?.scrollIntoView({
         block: 'start',
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
       })
     setReady(false)
     setNote('')
@@ -81,7 +83,9 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
   }
   async function share() {
     try {
-      const blob = await new Promise<Blob | null>((done) => canvas.current!.toBlob(done, 'image/png'))
+      const blob = await new Promise<Blob | null>((done) =>
+        canvas.current!.toBlob(done, 'image/png'),
+      )
       if (blob) {
         const files = [new File([blob], filename, { type: 'image/png' })]
         if (navigator.canShare?.({ files })) {
@@ -110,8 +114,6 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
             <canvas
               ref={canvas}
               aria-label={
-                card.persona +
-                ' · ' +
                 card.prompts +
                 ' prompts, ' +
                 card.sessions +
@@ -133,24 +135,21 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
           )}
         </div>
         <div className="options">
-          <div className="micro eyebrow">
-            {card.demo ? 'Demo · ' : visitor ? 'Shared recap · ' : ''}Codex Wrapped {card.year}
-          </div>
-          <h2>{visitor ? 'A year in Codex.' : 'Make it yours.'}</h2>
+          <h2>{visitor ? 'A year in Codex' : 'Share your recap'}</h2>
           {visitor ? (
             <>
               <p>
-                See how your year compares. Open your local activity for a side-by-side look. Only you
-                can see the comparison.
+                See how your year compares. Open your local activity for a side-by-side look. Only
+                you can see the comparison.
               </p>
               <button className="primary" onClick={create}>
-                Get my Wrapped <ArrowRight size={19} />
+                Open sessions <ArrowRight size={19} />
               </button>
             </>
           ) : (
             <>
               <div className="field">
-                <h3>Card style</h3>
+                <h3>Layout</h3>
                 <div className="choice">
                   {layouts.map((name, i) => (
                     <button
@@ -219,15 +218,15 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
                 />
               )}
               <p className="privacyNote" role="status">
-                {note || 'Links show your exact totals and persona to anyone with the link.'}
+                {note || 'Anyone with the link can see the exact totals.'}
               </p>
               <div className="lastRow">
                 <button onClick={replay}>
-                  <RotateCcw size={15} /> Replay story
+                  <RotateCcw size={15} /> Replay
                 </button>
                 {card.demo && (
                   <button onClick={create}>
-                    Get my Wrapped <ArrowRight size={16} />
+                    Open sessions <ArrowRight size={16} />
                   </button>
                 )}
               </div>

@@ -70,7 +70,11 @@ function summaryFile(body: unknown = summary) {
   }
 }
 
-async function selectFile(page: Page, button: string, files: Parameters<FileChooser['setFiles']>[0]) {
+async function selectFile(
+  page: Page,
+  button: string,
+  files: Parameters<FileChooser['setFiles']>[0],
+) {
   const fileChooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: button, exact: true }).click()
   await (await fileChooser).setFiles(files)
@@ -86,7 +90,10 @@ async function writeSessionFolder(sessions: string) {
   const prior = `${currentYear - 1}-03-08T12:00:00Z`
   const currentFolder = join(sessions, String(currentYear), '03', '08')
   const priorFolder = join(sessions, String(currentYear - 1), '03', '08')
-  await Promise.all([mkdir(currentFolder, { recursive: true }), mkdir(priorFolder, { recursive: true })])
+  await Promise.all([
+    mkdir(currentFolder, { recursive: true }),
+    mkdir(priorFolder, { recursive: true }),
+  ])
   const unrelated = [
     row(prior, 'session_meta', { id: 'synthetic-older-session' }),
     row(prior, 'event_msg', { type: 'user_message', message: privateMarker }),
@@ -100,10 +107,25 @@ async function writeSessionFolder(sessions: string) {
           cwd: `/work/${privateMarker}`,
           model: 'gpt-5.4',
         }),
-        row(first, 'event_msg', { type: 'user_message', message_id: 'first', message: privateMarker }),
-        row(first, 'response_item', { type: 'function_call', call_id: 'agent', name: 'spawn_agent' }),
-        row(second, 'event_msg', { type: 'user_message', message_id: 'second', message: privateMarker }),
-        row(second, 'token_usage_record', { response_id: 'response', usage: { total_tokens: 120 } }),
+        row(first, 'event_msg', {
+          type: 'user_message',
+          message_id: 'first',
+          message: privateMarker,
+        }),
+        row(first, 'response_item', {
+          type: 'function_call',
+          call_id: 'agent',
+          name: 'spawn_agent',
+        }),
+        row(second, 'event_msg', {
+          type: 'user_message',
+          message_id: 'second',
+          message: privateMarker,
+        }),
+        row(second, 'token_usage_record', {
+          response_id: 'response',
+          usage: { total_tokens: 120 },
+        }),
         '{',
       ].join('\n'),
     ),
@@ -121,12 +143,11 @@ test('imports a sessions directory locally and previews the selected year', asyn
     const sessions = join(temp, 'sessions')
     await writeSessionFolder(sessions)
     await page.goto('/')
-    await page.getByRole('button', { name: 'Get my Wrapped' }).click()
+    await page.getByRole('button', { name: 'Open sessions' }).click()
     await selectFile(page, 'Choose sessions folder', sessions)
 
-    const dialog = page.getByRole('dialog', { name: 'Get your recap' })
-    await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
-    await expect(dialog.getByText(`${currentYear} · Local preview`)).toBeVisible()
+    const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+    await expect(dialog.getByRole('heading', { name: `Your ${currentYear} recap` })).toBeVisible()
     const stats = dialog.locator('.statGrid > div')
     await expect(stats.filter({ has: page.getByText('Prompts', { exact: true }) })).toHaveText(
       /^2\s*Prompts$/,
@@ -145,8 +166,8 @@ test('imports a sessions directory locally and previews the selected year', asyn
     )
     await expect(dialog.getByText(/Some records couldn’t be read/)).toBeVisible()
 
-    await dialog.getByRole('button', { name: 'Play my Wrapped' }).click()
-    await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'View recap' }).click()
+    await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
     await expect(page.getByText('2', { exact: true })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(privateMarker)
   } finally {
@@ -154,10 +175,12 @@ test('imports a sessions directory locally and previews the selected year', asyn
   }
 })
 
-test('reports invalid JSON and allows a valid summary to be selected afterward', async ({ page }) => {
+test('reports invalid JSON and allows a valid summary to be selected afterward', async ({
+  page,
+}) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+  await page.getByRole('button', { name: 'Open sessions' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
   await dialog.getByRole('button', { name: 'Codex skill' }).click()
   await selectFile(page, 'Choose summary JSON', summaryFile({ ...summary, version: 2 }))
   await expect(dialog.getByRole('alert')).toContainText(
@@ -165,11 +188,10 @@ test('reports invalid JSON and allows a valid summary to be selected afterward',
   )
 
   await selectFile(page, 'Choose summary JSON', summaryFile())
-  await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
-  await expect(dialog.getByText('2025 · Local preview')).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Play my Wrapped' }).click()
-  await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'View recap' }).click()
+  await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
   await expect(page.getByText('7', { exact: true })).toBeVisible()
 })
 
@@ -189,35 +211,35 @@ test('cancels an in-progress import and can retry', async ({ page }) => {
     }
   })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
-  await selectFile(page, 'Or import a summary JSON', summaryFile())
-  await expect(dialog.getByRole('heading', { name: 'Counting your year' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open sessions' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+  await selectFile(page, 'Import summary JSON', summaryFile())
+  await expect(dialog.getByRole('heading', { name: 'Reading sessions' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Get your recap' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Open sessions' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 
-  await selectFile(page, 'Or import a summary JSON', summaryFile())
-  await expect(dialog.getByRole('heading', { name: 'Your year is ready.' })).toBeVisible()
+  await selectFile(page, 'Import summary JSON', summaryFile())
+  await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
 })
 
 test('opens the demo, navigates chapters, and closes it with the keyboard', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Watch demo' }).click()
-  await expect(page.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+  await page.getByRole('button', { name: 'View example' }).click()
+  await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Play story' })).toBeVisible()
 
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('heading', { name: 'Days in a row' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'days in a row' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Go to Streak' })).toHaveAttribute(
     'aria-current',
     'step',
   )
   await page.getByRole('button', { name: 'Go to Models' }).click()
-  await expect(page.getByRole('heading', { name: 'Tokens recorded' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'tokens' })).toBeVisible()
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('heading', { name: 'Agents spawned' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'agent launches' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: /Your year.*in Codex/i })).toBeVisible()
 })
@@ -228,24 +250,26 @@ test('keeps the landing page, import dialog, and demo controls inside a narrow p
   await page.setViewportSize({ width: 320, height: 667 })
   await page.goto('/')
   const checkPageWidth = () =>
-    expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(320)
   await checkPageWidth()
 
-  await page.getByRole('button', { name: 'Get my Wrapped' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Get your recap' })
+  await page.getByRole('button', { name: 'Open sessions' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
   await expect(dialog).toBeInViewport({ ratio: 1 })
   await checkPageWidth()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Watch demo' }).click()
+  await page.getByRole('button', { name: 'View example' }).click()
   const next = page.getByRole('button', { name: 'Next', exact: true })
   await expect(next).toBeInViewport({ ratio: 1 })
   await next.click()
-  await expect(page.getByRole('heading', { name: 'Days in a row' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'days in a row' })).toBeVisible()
   await checkPageWidth()
   await page.getByRole('button', { name: 'Close story' }).click()
-  await expect(page.getByRole('button', { name: 'Watch demo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View example' })).toBeVisible()
 })
 
 test('exports and opens the shared card without exposing detailed history', async ({
@@ -255,10 +279,10 @@ test('exports and opens the shared card without exposing detailed history', asyn
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Watch demo' }).click()
-  await page.getByRole('button', { name: 'Make a share card' }).click()
-  await page.getByRole('button', { name: 'Bento' }).click()
-  await page.getByRole('button', { name: 'Bubblegum' }).click()
+  await page.getByRole('button', { name: 'View example' }).click()
+  await page.getByRole('button', { name: 'Share recap' }).click()
+  await page.getByRole('button', { name: 'Grid' }).click()
+  await page.getByRole('button', { name: 'Slate' }).click()
   await page.getByRole('button', { name: 'Story', exact: true }).click()
   const getDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download PNG' }).click()
@@ -278,24 +302,26 @@ test('exports and opens the shared card without exposing detailed history', asyn
   expect(link.hash).toMatch(/^#card=[A-Za-z0-9_-]{1,250}$/)
   const payload = JSON.parse(Buffer.from(link.hash.split('=')[1], 'base64url').toString('utf8'))
   expect(payload.every(Number.isSafeInteger)).toBe(true)
+  expect(payload[0]).toBe(2)
+  expect(payload).toHaveLength(13)
   const visitor = await context.newPage()
   await visitor.goto(url)
-  await expect(visitor.getByRole('heading', { name: 'A year in Codex.' })).toBeVisible()
+  await expect(visitor.getByRole('heading', { name: 'A year in Codex' })).toBeVisible()
   await expect(visitor.locator('canvas')).toHaveAttribute('height', '1920')
-  await visitor.getByRole('button', { name: 'Get my Wrapped' }).click()
+  await visitor.getByRole('button', { name: 'Open sessions' }).click()
   await expect(visitor.getByRole('dialog')).toBeVisible()
-  await selectFile(visitor, 'Or import a summary JSON', summaryFile())
-  await expect(visitor.getByRole('heading', { name: 'Head to head' })).toBeVisible()
+  await selectFile(visitor, 'Import summary JSON', summaryFile())
+  await expect(visitor.getByRole('heading', { name: 'Compare activity' })).toBeVisible()
   await expect(visitor.getByRole('table')).toContainText('You · 2025')
-  await expect(visitor.getByRole('table')).toContainText('Demo · 2026')
-  await visitor.getByRole('button', { name: 'Play my Wrapped' }).click()
-  await expect(visitor.getByRole('heading', { name: 'Prompts sent' })).toBeVisible()
+  await expect(visitor.getByRole('table')).toContainText('Example · 2026')
+  await visitor.getByRole('button', { name: 'View recap' }).click()
+  await expect(visitor.getByRole('heading', { name: /prompts/i })).toBeVisible()
   expect(new URL(visitor.url()).hash).toBe('')
 })
 
 test('Escape dismisses only the open year selector before the import dialog', async ({ page }) => {
   await page.goto('/')
-  const start = page.getByRole('button', { name: 'Get my Wrapped' })
+  const start = page.getByRole('button', { name: 'Open sessions' })
   await start.click()
   const popup = page.getByRole('dialog')
   const year = popup.getByRole('button', { name: 'Year 2026' })
@@ -304,4 +330,27 @@ test('Escape dismisses only the open year selector before the import dialog', as
   await expect(year).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('Escape')
   await expect(start).toBeFocused()
+})
+
+test('the sample year uses a factual summary and shows the counts behind each chart', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Year 2026' }).click()
+  await page.getByRole('button', { name: '2025', exact: true }).click()
+  await page.getByRole('button', { name: 'View example' }).click()
+  await expect(page.getByText('Example · 2025')).toBeVisible()
+  await expect(page.locator('.calendar svg > g')).toHaveCount(365)
+  await page.getByRole('button', { name: 'Go to Peak month' }).click()
+  await page.locator('.columns > div').first().hover()
+  await expect(page.locator('.calendarHint')).toContainText('January')
+  await page.getByRole('button', { name: 'Go to Peak hour' }).click()
+  await page.locator('.columns > div').nth(13).hover()
+  await expect(page.locator('.calendarHint')).toContainText('1 PM – 2 PM')
+  await page.getByRole('button', { name: 'Go to Summary' }).click()
+  await expect(page.getByRole('heading', { name: '2025 in Codex' })).toBeVisible()
+  await expect(page.locator('.totals dt')).toHaveCount(8)
+  await expect(page.locator('body')).not.toContainText(/persona|night owl/i)
+  await page.getByRole('button', { name: 'Share summary' }).click()
+  await expect(page.getByRole('heading', { name: 'Share your recap' })).toBeVisible()
 })

@@ -35,3 +35,16 @@ test('invalid values and untrusted fragments are rejected', () => {
   ]) assert.equal(decodeCard(hash), null);
   assert.equal(decodeCard(encodeCard(card) + '='), null);
 });
+
+test('new summaries omit persona data and older cards still decode', () => {
+  const {persona, ...current}=card
+  const data=encodeCard(current)
+  const payload=JSON.parse(Buffer.from(data.slice(6),'base64url').toString('utf8'))
+  assert.deepEqual(payload,[2,2024,1200,42,3300,300,200,27,123456789,4,3,2,0])
+  assert.deepEqual(decodeCard(data),current)
+  const old=[1,2024,1200,42,3300,300,200,27,123456789,0,4,3,2,0]
+  assert.deepEqual(decodeCard('#card='+Buffer.from(JSON.stringify(old)).toString('base64url')),card)
+  for(const malformed of [[1,...payload.slice(1)],[2,...old.slice(1)],[3,...payload.slice(1)]]) {
+    assert.equal(decodeCard('#card='+Buffer.from(JSON.stringify(malformed)).toString('base64url')),null)
+  }
+})

@@ -1,9 +1,9 @@
 .panel {
   width: min(calc(100% - 26px), 510px);
   margin: auto;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--line);
   border-radius: 24px;
-  box-shadow: 5px 6px 0 var(--ink);
+  box-shadow: 0 20px 75px #0002;
   background: var(--paper);
   color: var(--ink);
   padding: 0;
@@ -14,8 +14,8 @@
   animation: panelIn 0.25s ease-out;
 }
 .panel::backdrop {
-  background: rgb(18 18 20/0.44);
-  backdrop-filter: blur(6px);
+  background: rgb(18 18 20/0.22);
+  backdrop-filter: blur(3px);
 }
 .panelBody {
   padding: 36px 34px 29px;
@@ -23,8 +23,8 @@
 }
 .panel .close {
   position: absolute;
-  right: 20px;
-  top: 19px;
+  right: 12px;
+  top: 14px;
   border-color: #c7c7c2;
   width: 32px;
   height: 32px;
@@ -32,12 +32,9 @@
 .panel .close:hover {
   border-color: var(--ink);
 }
-.eyebrow {
-  color: var(--blue);
-  margin: 0 0 22px;
-}
+
 .panel h2 {
-  font-size: 35px;
+  font-size: 28px;
   letter-spacing: -0.043em;
 }
 .panelTitle,
@@ -63,7 +60,7 @@
 }
 .tabs {
   display: flex;
-  background: #eaeae6;
+  background: #f3f3f5;
   border-radius: 14px;
   padding: 4px;
   margin: 22px 0;
@@ -73,7 +70,7 @@
   padding: 12px 4px;
   flex: 1;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 540;
   letter-spacing: -0.02em;
   border-radius: 11px;
 }
@@ -86,10 +83,10 @@
 }
 .fill {
   width: 100%;
-  height: 51px;
-  font-size: 16px;
+  height: 46px;
+  font-size: 15px;
   gap: 12px;
-  margin-top: 19px;
+  margin-top: 14px;
 }
 .panel .stepdesc {
   margin: 18px 0 10px;
@@ -123,7 +120,7 @@
 }
 code,
 kbd {
-  font: 600 0.9em/1.5 var(--mono);
+  font: 400 0.9em/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
 .panel p.small {
@@ -135,7 +132,7 @@ kbd {
   justify-content: center;
   gap: 7px;
   margin: 18px auto 0;
-  font-weight: 650;
+  font-weight: 530;
   font-size: 15px;
 }
 .fileBtn:not(.fill):hover,
@@ -154,7 +151,7 @@ kbd {
 }
 .panelFoot button {
   margin-left: auto;
-  font-weight: 700;
+  font-weight: 540;
   color: var(--ink);
   gap: 6px;
 }
@@ -179,7 +176,7 @@ kbd {
   margin-bottom: 10px;
 }
 .steps a {
-  font-weight: 700;
+  font-weight: 540;
   color: var(--blue);
 }
 .steps svg {
@@ -205,7 +202,7 @@ kbd {
   font-size: 15px;
   gap: 12px;
   padding: 15px 0;
-  font-weight: 700;
+  font-weight: 540;
 }
 .faqs summary::-webkit-details-marker {
   display: none;
@@ -220,7 +217,7 @@ kbd {
 .brief h3 {
   font-size: 18px;
   letter-spacing: -0.03em;
-  font-weight: 750;
+  font-weight: 550;
   margin-top: 24px;
 }
 .brief p {
@@ -230,8 +227,8 @@ kbd {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1px;
-  background: #dcddd7;
-  border: 1px solid #dcddd7;
+  background: #e9ebee;
+  border: 1px solid #e9ebee;
   border-radius: 16px;
   overflow: hidden;
 }
@@ -245,7 +242,7 @@ kbd {
   display: block;
 }
 .statGrid b {
-  font: 900 clamp(22px, 7vw, 32px) var(--type);
+  font: 535 clamp(22px, 7vw, 32px) var(--type);
   letter-spacing: -0.05em;
   color: var(--blue);
 }
@@ -255,7 +252,7 @@ kbd {
 }
 .textbtn {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 530;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -267,9 +264,7 @@ kbd {
   text-align: center;
   padding: 18px 0;
 }
-.reading img {
-  animation: bob 2s infinite;
-}
+
 .reading h2 {
   margin-top: 24px;
 }
@@ -305,18 +300,15 @@ kbd {
     padding: 29px 20px 22px;
   }
   .panel h2 {
-    font-size: 29px;
+    font-size: 22px;
   }
   .panel .close {
     top: 14px;
-    right: 15px;
+    right: 12px;
   }
   .panel .yearBtn {
     padding: 6px 9px;
     gap: 6px;
-  }
-  .panel .eyebrow {
-    font-size: 11px;
   }
   .steps,
   .panel p {
@@ -348,7 +340,7 @@ kbd {
   text-align: left;
 }
 .compare th {
-  font-weight: 650;
+  font-weight: 530;
 }
 .compare td.high {
   color: var(--blue);
@@ -374,5 +366,52 @@ kbd {
   }
   .statGrid span {
     font-size: 12px;
+  }
+}
+
+.panelTitle {
+  justify-content: flex-start;
+  gap: 12px;
+  padding-right: 22px;
+}
+.panelTitle .year {
+  margin-left: 0;
+}
+.panel .close {
+  right: 13px;
+  top: 16px;
+}
+.panelBody {
+  padding-top: 30px;
+}
+.panel .reading h2 {
+  margin-top: 0;
+}
+.panel h2 {
+  padding-right: 15px;
+}
+.panelTitle h2 {
+  padding-right: 0;
+}
+.statGrid b {
+  color: var(--ink);
+}
+.statGrid span {
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .panelTitle {
+    gap: 8px;
+  }
+  .panelTitle .yearBtn {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .panel h2 {
+    font-size: 21px;
+  }
+  .panel .close {
+    top: 10px;
+    right: 8px;
   }
 }

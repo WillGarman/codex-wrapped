@@ -10,7 +10,7 @@ import { decodeCard, type Card } from './links'
 type Recap = { data: Summary; demo: boolean }
 function cardFor({ data, demo }: Recap): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
-  const { streak, activeDays, persona } = derive(data)
+  const { streak, activeDays } = derive(data)
   return {
     year,
     prompts,
@@ -20,7 +20,6 @@ function cardFor({ data, demo }: Recap): Card {
     tools,
     streak,
     activeDays,
-    persona,
     color: 0,
     style: 0,
     format: 0,
@@ -144,7 +143,12 @@ function App() {
     )
   if (recap)
     return (
-      <Story s={recap.data} isDemo={recap.demo} close={home} share={() => setCard(cardFor(recap))} />
+      <Story
+        s={recap.data}
+        isDemo={recap.demo}
+        close={home}
+        share={() => setCard(cardFor(recap))}
+      />
     )
   return (
     <>

@@ -30,8 +30,8 @@ const how = [
   [
     'Where do I find my sessions?',
     <>
-      On a Mac, press <kbd>⇧⌘G</kbd> in the folder picker and enter <code>~/.codex/sessions</code>. On
-      Linux, press Ctrl+H to show hidden folders. On Windows, paste{' '}
+      On a Mac, press <kbd>⇧⌘G</kbd> in the folder picker and enter <code>~/.codex/sessions</code>.
+      On Linux, press Ctrl+H to show hidden folders. On Windows, paste{' '}
       <code>%USERPROFILE%\.codex\sessions</code> in the address bar. If you set CODEX_HOME, use the
       sessions folder there.
     </>,
@@ -39,36 +39,40 @@ const how = [
   [
     'Which activity counts?',
     <>
-      We count local prompts in the selected calendar year, using this device’s time zone. Streaks count
-      consecutive days with prompts. Projects are distinct working folders. Tool calls and agent launches
-      include recorded agent activity. Token totals include cached input where logged.
+      We count local prompts in the selected calendar year, using this device’s time zone. Streaks
+      count consecutive days with prompts. Projects are distinct working folders. Tool calls and
+      agent launches include recorded agent activity. Token totals include cached input where
+      logged.
     </>,
   ],
   [
     'Does this include every Codex chat?',
     <>
-      Only the history available in the files you choose. Cloud-only chats, removed logs, or sessions on
-      other devices may be missing. The skill also checks archived sessions. Missing model names appear
-      as “Other.”
+      Only the history available in the files you choose. Cloud-only chats, removed logs, or
+      sessions on other devices may be missing. The skill also checks archived sessions. Missing
+      model names appear as “Other.”
     </>,
   ],
   [
     'Why does the browser say “upload”?',
     <>
-      Some browsers use that label whenever a page opens a folder. This site reads the files locally,
-      with no analytics or data server. Select only your Codex sessions folder or a year inside it.
+      Some browsers use that label whenever a page opens a folder. This site reads the files
+      locally, with no analytics or data server. Select only your Codex sessions folder or a year
+      inside it.
     </>,
   ],
   [
     'Can I use my phone?',
     <>
-      Yes. Run the skill on your computer and transfer the summary JSON to your phone. Then choose the
-      JSON file on this page. The demo and share cards work on mobile too.
+      Yes. Run the skill on your computer and transfer the summary JSON to your phone. Then choose
+      the JSON file on this page. The demo and share cards work on mobile too.
     </>,
   ],
   [
     'Is this made by OpenAI?',
-    <>Codex Wrapped is a free, independent project. You don’t need to sign in or provide an API key.</>,
+    <>
+      Codex Wrapped is a free, independent project. You don’t need to sign in or provide an API key.
+    </>,
   ],
 ] as const
 export function Panel({
@@ -157,7 +161,9 @@ function CopyIcon() {
   )
 }
 function pathForDevice() {
-  return /Windows/i.test(navigator.userAgent) ? '%USERPROFILE%\\.codex\\sessions' : '~/.codex/sessions'
+  return /Windows/i.test(navigator.userAgent)
+    ? '%USERPROFILE%\\.codex\\sessions'
+    : '~/.codex/sessions'
 }
 export function ImportPanel({ name, year, change, open, close, play, files, opponent }: Props) {
   const [method, setMethod] = useState<'folder' | 'skill'>('folder')
@@ -205,7 +211,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
       document.querySelector<HTMLElement>('.panel h2')?.focus({ preventScroll: true })
   }, [result, progress === 0, error])
   const cmd =
-    '$codex-wrapped Make my ' + year + ' recap. Use five parallel agents to interpret the summary stats.'
+    '$codex-wrapped Make my ' +
+    year +
+    ' recap. Use five parallel agents to interpret the summary stats.'
   const picker = (
     <>
       <input
@@ -237,11 +245,10 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
   if (name === 'help')
     body = (
       <>
-        <div className="eyebrow micro">Quick guide</div>
         <h2>How it works</h2>
         <p>
-          Choose your local Codex sessions or run the skill. Preview your stats, watch your story, then
-          make a card to share.
+          Open a local sessions folder or a summary from the Codex skill. The browser calculates
+          your totals and draws the charts on this device.
         </p>
         <div className="faqs">
           {how.map(([q, a]) => (
@@ -255,46 +262,44 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           ))}
         </div>
         <button className="primary fill" onClick={() => open('start')}>
-          Get my Wrapped <ArrowRight size={18} />
+          Open sessions <ArrowRight size={18} />
         </button>
       </>
     )
   else if (name === 'privacy')
     body = (
       <>
-        <div className="eyebrow micro">Privacy</div>
-        <h2>Local by design.</h2>
+        <h2>Privacy</h2>
         <div className="brief">
           <h3>On this site</h3>
           <p>
-            Your browser reads the files you pick and calculates totals in memory. No sessions, prompts
-            or reports are uploaded. There are no tracking scripts or accounts. The host, Vercel,
-            receives normal page requests. Reload to clear an imported recap.
+            Your browser reads the files you pick and calculates totals in memory. No sessions,
+            prompts or reports are uploaded. There are no tracking scripts or accounts. The host,
+            Vercel, receives normal page requests. Reload to clear an imported recap.
           </p>
           <h3>Using the skill</h3>
           <p>
-            The exporter reads local sessions and writes a summary file on your computer. Codex sees the
-            summary when it previews your totals. The optional agents see aggregate stats only. Keep your
-            original files private.
+            The exporter reads local sessions and writes a summary file on your computer. Codex sees
+            the summary when it previews your totals. The optional agents see aggregate stats only.
+            Keep your original files private.
           </p>
-          <h3>When you share</h3>
+          <h3>Sharing</h3>
           <p>
-            Anyone with a card link can read the totals and persona on it. The stats are encoded in the
-            link after the #, without prompts, paths, account details or daily history. Shared cards are
+            Anyone with a card link can read the totals on it. The stats are encoded in the link
+            after the #, without prompts, paths, account details or daily history. Shared cards are
             self-reported.
           </p>
         </div>
         <button className="primary fill" onClick={close}>
-          Got it <Check size={18} />
+          Close
         </button>
       </>
     )
   else if (progress !== null)
     body = (
       <div className="reading">
-        <img alt="" width="98" src="/bot.svg" />
-        <h2 tabIndex={-1}>Counting your year</h2>
-        <p>Reading your files on this device…</p>
+        <h2 tabIndex={-1}>Reading sessions</h2>
+        <p>Your files stay on this device.</p>
         <progress max={100} value={progress} />
         <span className="micro">{Math.round(progress)}%</span>
         <button className="textbtn" onClick={reset}>
@@ -307,9 +312,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     const d = derive(r)
     body = (
       <>
-        <div className="eyebrow micro">{r.year} · Local preview</div>
-        <h2 tabIndex={-1}>{opponent ? 'Head to head' : 'Your year is ready.'}</h2>
-        <p>Your stats stay in this browser until you share a card.</p>
+        <h2 tabIndex={-1}>{opponent ? 'Compare activity' : 'Your ' + r.year + ' recap'}</h2>
+        <p>Only you can see these numbers until you share them.</p>
         {opponent ? (
           <table className="compare">
             <thead>
@@ -317,16 +321,11 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
                 <th></th>
                 <th>You · {r.year}</th>
                 <th>
-                  {opponent.demo ? 'Demo' : 'Shared'} · {opponent.year}
+                  {opponent.demo ? 'Example' : 'Shared'} · {opponent.year}
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <th scope="row">Persona</th>
-                <td>{d.persona}</td>
-                <td>{opponent.persona}</td>
-              </tr>
               {(
                 [
                   ['Prompts', r.prompts, opponent.prompts],
@@ -372,7 +371,10 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               [r.tokens, 'Tokens'],
               [d.peakHour, 'Peak hour'],
             ].map(([n, label]) => (
-              <div key={label} title={typeof n === 'number' ? n.toLocaleString('en-US') : 'Unavailable'}>
+              <div
+                key={label}
+                title={typeof n === 'number' ? n.toLocaleString('en-US') : 'Unavailable'}
+              >
                 <b>
                   {typeof n === 'number'
                     ? label === 'Peak hour'
@@ -389,7 +391,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
         )}
         <button className="primary fill" onClick={() => play(r)}>
-          Play my Wrapped <Play size={17} fill="currentColor" />
+          View recap <Play size={17} fill="currentColor" />
         </button>
         <button className="textbtn center" onClick={reset}>
           Choose different files
@@ -399,9 +401,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
   } else
     body = (
       <>
-        <div className="eyebrow micro">Codex Wrapped</div>
         <div className="panelTitle">
-          <h2 tabIndex={-1}>Get your recap</h2>
+          <h2 tabIndex={-1}>Open sessions</h2>
           <YearSelect
             year={year}
             change={(v) => {
@@ -415,7 +416,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
             ? 'Choose your local data to compare with the shared ' +
               opponent.year +
               ' card. Your results stay private.'
-            : 'Your Codex history lives on your computer. Pick how you’d like to read it.'}
+            : 'Choose a folder or import a summary from the Codex skill.'}
         </p>
         <div className="tabs">
           {(['folder', 'skill'] as const).map((t) => (
@@ -433,9 +434,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         </div>
         {method === 'folder' ? (
           <>
-            <p className="stepdesc">
-              Select your <strong>sessions</strong> folder or the {year} folder inside it.
-            </p>
+            <p className="stepdesc">Select the sessions folder or the {year} folder inside it.</p>
             <div className="path">
               <code>{pathForDevice()}</code>
               <Copy value={pathForDevice()} />
@@ -464,7 +463,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
                 and unzip it. Requires Node.js 20+.
               </li>
               <li>
-                Move <code>codex-wrapped</code> into <code>~/.agents/skills/</code> and restart Codex.
+                Move <code>codex-wrapped</code> into <code>~/.agents/skills/</code> and restart
+                Codex.
               </li>
               <li>Paste this in Codex for a five-agent recap.</li>
             </ol>
@@ -473,8 +473,8 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               <Copy value={cmd} />
             </div>
             <p className="small">
-              The skill gives Codex and its agents aggregate stats. Raw sessions stay local. Drop the
-              JSON from Downloads here.
+              The skill gives Codex and its agents aggregate stats. Raw sessions stay local. Drop
+              the JSON from Downloads here.
             </p>
           </>
         )}
@@ -484,7 +484,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           onClick={() => single.current?.click()}
         >
           <FileJson size={17} />{' '}
-          {method === 'skill' ? 'Choose summary JSON' : 'Or import a summary JSON'}
+          {method === 'skill' ? 'Choose summary JSON' : 'Import summary JSON'}
         </button>
         {error && (
           <div className="warning" role="alert">
@@ -494,14 +494,14 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         <div className="panelFoot">
           <LockKeyhole size={13} /> Processed locally{' '}
           <button onClick={() => play()}>
-            Try the demo <ArrowRight size={14} />
+            View example <ArrowRight size={14} />
           </button>
         </div>
       </>
     )
   return (
     <Panel
-      label={name === 'start' ? 'Get your recap' : name === 'help' ? 'How it works' : 'Privacy'}
+      label={name === 'start' ? 'Open sessions' : name === 'help' ? 'How it works' : 'Privacy'}
       close={close}
     >
       {body}
