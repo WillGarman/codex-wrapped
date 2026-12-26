@@ -119,6 +119,8 @@ export function RuntimeChapter({ runtime }: { runtime: Runtime }) {
     const base = surface.querySelector<SVGGElement>('.emptyDay')
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const start = performance.now()
+    const end = start + 5700
+    element.dataset.motionEnd = String(end)
     let id = 0,
       converted = false
     function frame(now: number) {
@@ -159,7 +161,8 @@ export function RuntimeChapter({ runtime }: { runtime: Runtime }) {
         if (left > 0 || right < 1)
           clips[k].setAttribute('points', cut(mix(0, left, travel), mix(1, right, travel)))
       })
-      if (ms < 5700) id = requestAnimationFrame(frame)
+      if (!motion.matches && now < end) id = requestAnimationFrame(frame)
+      else delete element.dataset.motionEnd
     }
     frame(start)
     return () => cancelAnimationFrame(id)

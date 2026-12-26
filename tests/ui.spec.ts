@@ -93,6 +93,15 @@ function expectChapter(page: Page, chapter: string) {
   )
 }
 
+function activeFill(page: Page) {
+  return page
+    .getByRole('progressbar')
+    .locator('i')
+    .evaluate(
+      (bar) => bar.getBoundingClientRect().width / bar.parentElement!.getBoundingClientRect().width,
+    )
+}
+
 function summaryFile(body: unknown = summary) {
   return {
     name: 'codex-wrapped.json',
@@ -727,6 +736,7 @@ test('the recap holds each result and ends directly on the share page', async ({
   await hold('Models')
   await clickSide(page, 'right')
   await hold('Share')
+  await expect(page.locator('.segments .filled')).toHaveCount(9)
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
   await click('Back to recap')
   await expectChapter(page, 'Models')
@@ -1180,17 +1190,27 @@ test('the default example holds the opening key, counts up, and waits for a tap 
   const line = page.locator('.storyLine')
   await expect(line).toContainText('January 1.')
   await page.clock.fastForward(2900)
+  const reading = await activeFill(page)
+  expect(reading).toBeGreaterThan(0)
+  expect(reading).toBeLessThan(1)
   await expect(line).toBeVisible()
   await expect(page.locator('.startGlyph')).toHaveAttribute('opacity', '1')
   await expect(page.locator('.promptCount')).toHaveCount(0)
   await page.clock.fastForward(600)
   await expect(line).toHaveCount(0)
+  await page.clock.fastForward(1200)
+  const counting = await activeFill(page)
+  expect(counting).toBeGreaterThan(reading)
+  expect(counting).toBeLessThan(1)
   await page.clock.fastForward(60000)
+  expect(await activeFill(page)).toBeCloseTo(1)
   await expectChapter(page, 'Prompts')
   await expect(page.locator('.promptCount')).toHaveText(/^[1-9],\d{3}$/)
   await clickSide(page, 'right')
   await expectChapter(page, 'Streak')
   await expect(line).toContainText('January 12.')
+  await expect(page.locator('.segments .filled')).toHaveCount(1)
+  expect(await activeFill(page)).toBeCloseTo(0)
   await page.clock.fastForward(1400)
   await expect(page.locator('.showingRun')).toHaveCount(0)
   await page.clock.fastForward(400)
@@ -1198,6 +1218,39 @@ test('the default example holds the opening key, counts up, and waits for a tap 
   await page.clock.fastForward(60000)
   await expectChapter(page, 'Streak')
   await expect(page.locator('.streakCount')).toHaveText('16 days in a row')
+})
+
+test('progress waits for a quiz answer, finishes with the chart and resets on back', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install({ time: today })
+  await page.clock.pauseAt(new Date(today.getTime() + 1000))
+  await page.goto('/?story=demo')
+  for (const chapter of ['Prompts', 'Streak']) {
+    await expectChapter(page, chapter)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+  }
+  await expectChapter(page, 'Peak month')
+  await page.keyboard.press('ArrowRight')
+  await page.clock.fastForward(2000)
+  const paused = await activeFill(page)
+  expect(paused).toBeGreaterThan(0)
+  expect(paused).toBeLessThan(1)
+  await page.clock.fastForward(60000)
+  expect(await activeFill(page)).toBe(paused)
+  await page.getByRole('button', { name: 'January' }).click()
+  await page.clock.fastForward(400)
+  const revealing = await activeFill(page)
+  expect(revealing).toBeGreaterThan(paused)
+  expect(revealing).toBeLessThan(1)
+  await page.clock.fastForward(2000)
+  expect(await activeFill(page)).toBeCloseTo(1)
+  await page.keyboard.press('ArrowLeft')
+  await expectChapter(page, 'Streak')
+  await expect(page.locator('.segments .filled')).toHaveCount(1)
+  expect(await activeFill(page)).toBeCloseTo(0)
 })
 
 test('story taps fast-forward a setup, preserve the quiz, and skip setups on revisits', async ({
@@ -1245,6 +1298,7 @@ test('the story respects reduced motion and uses imported dates by default', asy
   await page.goto('/?story=demo')
   await expectChapter(page, 'Prompts')
   await expect(page.locator('.storyLine')).toHaveCount(0)
+  expect(await activeFill(page)).toBeCloseTo(1)
   await expect(page.locator('.calendar > svg')).toHaveAttribute('viewBox', '0 0 900 316')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')

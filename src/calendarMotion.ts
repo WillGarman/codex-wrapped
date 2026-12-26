@@ -350,6 +350,7 @@ export function animateCalendar({
   const holdAt = 220
   const resuming = opening && state.zoom > 1
   const began = performance.now() - (resuming ? holdAt : 0)
+  if (!holding) area.dataset.motionEnd = String(began + rewind + duration)
   function update(now: number) {
     const ms =
       resized || motion.matches
@@ -458,6 +459,7 @@ export function animateCalendar({
       hint.textContent = hintText
       delete svg.dataset.motion
       delete area.dataset.motion
+      delete area.dataset.motionEnd
       if (count && !streak) count.textContent = number(prompts)
     } else if (!holding || ms < holdAt) id = requestAnimationFrame(update)
   }

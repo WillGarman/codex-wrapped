@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, Fragment, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  Fragment,
+  type MouseEvent,
+  type RefObject,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Timeline, hour, months, type Quiz } from './Timeline'
 import { ArrowRight, Share } from 'lucide-react'
@@ -8,6 +16,7 @@ import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
 import { RuntimeChapter } from './RuntimeChapter'
 import { chapters, storyLines, type Chapter, type StoryLine } from './storyLines'
+import { useChapterProgress } from './useChapterProgress'
 import './story.css'
 
 export type StoryPosition = {
@@ -339,11 +348,14 @@ export function Progress({
   chapter,
   step,
   total,
+  fill,
 }: {
   chapter: string
   step: number
   total: number
+  fill?: RefObject<HTMLElement | null>
 }) {
+  const completed = fill ? step - 1 : step
   return (
     <div
       role="progressbar"
@@ -354,7 +366,9 @@ export function Progress({
       aria-valuetext={chapter + ', ' + step + ' of ' + total}
     >
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={i < step ? 'filled' : undefined} />
+        <span key={i} className={i < completed ? 'filled' : undefined}>
+          {fill && i === step - 1 && <i ref={fill} />}
+        </span>
       ))}
     </div>
   )
@@ -395,6 +409,7 @@ export function Story({
   }, [cue])
   const [answers, setAnswers] = useState<StoryPosition['answers']>(position?.answers ?? {})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
+  const { stage, fill } = useChapterProgress(chapter, cue, asking)
   const transition = useRef<ViewTransition | null>(null)
   const quiz = { asking, guess: answers[chapter], answer }
   function answer(choice: string) {
@@ -467,7 +482,7 @@ export function Story({
       onClick={tap}
     >
       <div className="segments shell">
-        <Progress chapter={chapter} step={idx + 1} total={names.length + 1} />
+        <Progress chapter={chapter} step={idx + 1} total={names.length + 1} fill={fill} />
         {/* The two halves of the progress strip also work with a screen reader. */}
         <button
           aria-label={idx ? 'Previous chapter, ' + names[idx - 1] : 'Previous chapter'}
@@ -495,7 +510,7 @@ export function Story({
           Share
         </button>
       </header>
-      <div className="stage">
+      <div className="stage" ref={stage}>
         {cue &&
         (chapter === 'Runtime' ||
           chapter === 'Top prompts' ||
