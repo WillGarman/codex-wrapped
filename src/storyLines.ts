@@ -19,7 +19,8 @@ const count = (n: number, noun: string) =>
 
 function line(first: string, second: string, hours?: readonly [number, number]) {
   const words = (first + ' ' + second).split(' ').length
-  return { first, second, hours, duration: Math.max(2450, 1350 + 155 * words) }
+  const readingTime = Math.max(2450, 1350 + 155 * words)
+  return { first, second, hours, duration: readingTime + 500 }
 }
 export type StoryLine = ReturnType<typeof line>
 
