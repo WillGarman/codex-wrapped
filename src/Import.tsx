@@ -40,9 +40,17 @@ const how = [
     'Which activity counts?',
     <>
       We count local prompts in the selected calendar year, using this device’s time zone. Streaks
-      count consecutive days with prompts. Projects are distinct working folders. Tool calls and
-      agent launches include recorded agent activity. Token totals include cached input where
-      logged.
+      count consecutive days with prompts. Projects are distinct working folders. Tool calls include
+      subagent activity. Token totals include cached input when recorded.
+    </>,
+  ],
+  [
+    'How are subagents counted?',
+    <>
+      We count each confirmed child thread once. “Most at once” counts overlapping subagent turns
+      within one session. The token split uses recorded usage only. Other includes internal or
+      unidentified threads. Missing logs can lower the totals. Older reports may show agent calls
+      instead, including requests without a recorded result.
     </>,
   ],
   [
@@ -310,6 +318,26 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
   else if (result) {
     const { report: r, skipped } = result
     const d = derive(r)
+    const comparison: [string, number | null, number | null][] = !opponent
+      ? []
+      : 'prompts' in opponent
+        ? [
+            ['Prompts', r.prompts, opponent.prompts],
+            ['Sessions', r.sessions, opponent.sessions],
+            ['Active days', d.activeDays, opponent.activeDays],
+            ['Best streak', d.streak, opponent.streak],
+            ['Agent calls', r.agents, opponent.agents],
+            ['Tool calls', r.tools, opponent.tools],
+            ['Tokens', r.tokens, opponent.tokens],
+          ]
+        : [
+            ['Subagents spawned', r.swarm?.spawned ?? null, opponent.swarm.spawned],
+            ['Most in one session', r.swarm?.maxInSession ?? null, opponent.swarm.maxInSession],
+            ['Most at once', r.swarm?.peakParallel ?? null, opponent.swarm.peakParallel],
+            ['Main agent tokens', r.swarm?.mainTokens ?? null, opponent.swarm.mainTokens],
+            ['Subagent tokens', r.swarm?.subagentTokens ?? null, opponent.swarm.subagentTokens],
+            ['Other tokens', r.swarm?.otherTokens ?? null, opponent.swarm.otherTokens],
+          ]
     body = (
       <>
         <h2 tabIndex={-1}>{opponent ? 'Compare activity' : 'Your ' + r.year + ' recap'}</h2>
@@ -326,17 +354,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               </tr>
             </thead>
             <tbody>
-              {(
-                [
-                  ['Prompts', r.prompts, opponent.prompts],
-                  ['Sessions', r.sessions, opponent.sessions],
-                  ['Active days', d.activeDays, opponent.activeDays],
-                  ['Best streak', d.streak, opponent.streak],
-                  ['Agent calls', r.agents, opponent.agents],
-                  ['Tool calls', r.tools, opponent.tools],
-                  ['Tokens', r.tokens, opponent.tokens],
-                ] as const
-              ).map(([key, ours, theirs]) => (
+              {comparison.map(([key, ours, theirs]) => (
                 <tr key={key}>
                   <th scope="row">{key}</th>
                   {[ours, theirs].map((n, index) => (
@@ -366,10 +384,17 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               [r.projects, 'Folders'],
               [d.activeDays, 'Active days'],
               [d.streak, 'Day streak'],
-              [r.agents, 'Agent calls'],
+              r.swarm ? [r.swarm.spawned, 'Subagents'] : [r.agents, 'Agent calls'],
               [r.tools, 'Tool calls'],
               [r.tokens, 'Tokens'],
               [d.peakHour, 'Peak hour'],
+              ...(r.swarm
+                ? [
+                    [r.swarm.peakParallel, 'Most at once'],
+                    [r.swarm.mainTokens, 'Main tokens'],
+                    [r.swarm.subagentTokens, 'Subagent tokens'],
+                  ]
+                : []),
             ].map(([n, label]) => (
               <div
                 key={label}

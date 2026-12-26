@@ -1,3 +1,4 @@
+import { roleOf, summarizeSwarm } from './swarm.mjs'
 import { normalizeModelName } from './models.mjs'
 
 export const MAX_ROLLOUT_LINE_BYTES = 16 * 1024 * 1024
@@ -120,6 +121,24 @@ function summarizeFile(year, include) {
   const completedPrompts = new Map()
   const responsePrompts = new Map()
   const calls = new Map()
+  const launches = new Map()
+  const activity = new Map()
+  function recordActivity(id, thread, time) {
+    const child = identity(thread)
+    if (!child) return
+    if (!activity.has(child) || activity.get(child).time > time) {
+      activity.set(child, { id: identity(id) ?? child, time })
+    }
+  }
+  const intervals = []
+  let role = 'unknown',
+    parent,
+    root
+  function launch(value, time) {
+    const child = identity(value)
+    if (child && Number.isFinite(time))
+      launches.set(child, Math.min(time, launches.get(child) ?? Infinity))
+  }
   const responseUsage = new Set()
   const usageByTurn = new Map()
   const workspaces = new Set()
@@ -220,14 +239,12 @@ function summarizeFile(year, include) {
       const started = timestamp(payload.timestamp)
       sessionTime = Number.isFinite(started) ? started : time
       sessionWorkspace = workspace(payload.cwd)
-      backgroundSession =
-        payload.source === 'subagent' ||
-        payload.thread_source === 'memory_consolidation' ||
-        Boolean(
-          payload.source &&
-          typeof payload.source === 'object' &&
-          (Object.hasOwn(payload.source, 'subagent') || Object.hasOwn(payload.source, 'internal')),
-        )
+      role = roleOf(payload)
+      parent =
+        identity(payload.parent_thread_id) ??
+        identity(payload.source?.subagent?.thread_spawn?.parent_thread_id)
+      root = identity(payload.session_id)
+      backgroundSession = role === 'subagent' || role === 'other'
       lastModel = normalizeModelName(payload.model)
       active ||= isInYear(sessionTime)
       return true
@@ -291,11 +308,19 @@ function summarizeFile(year, include) {
 
     if (payload.type === 'task_started' || payload.type === 'turn_started') {
       turn = turnId ? getTurn(turnId) : {}
+      if (turnId && Number.isFinite(time)) turn.started = time
     } else if (
       payload.type === 'task_complete' ||
       payload.type === 'turn_complete' ||
       payload.type === 'turn_aborted'
     ) {
+      const context = turnId && turns.get(turnId)
+      if (context?.started !== undefined && Number.isFinite(time)) {
+        const from = Math.max(context.started, yearStart)
+        const to = Math.min(time, yearEnd)
+        if (to > from) intervals.push([from, to])
+        context.started = undefined
+      }
       turn = undefined
     } else if (payload.type === 'user_message') {
       recordPrompt(userPrompts, identity(payload.message_id), time, turnId)
@@ -304,20 +329,24 @@ function summarizeFile(year, include) {
       if (payload.type === 'item_completed' && item?.type === 'UserMessage') {
         recordPrompt(completedPrompts, identity(item.id), time, turnId)
       } else if (item?.type === 'SubAgentActivity' && item.kind === 'started') {
-        recordCall(identity(item.id) ?? identity(item.agent_thread_id), true, time, true)
+        recordActivity(item.id, item.agent_thread_id, time)
       } else if (toolItems.has(item?.type)) {
         const spawn = item.type === 'CollabAgentToolCall' && item.tool === 'spawn_agent'
         const outcome =
           spawn && payload.type === 'item_completed' && item.status !== undefined
             ? item.status === 'completed'
             : undefined
+        if (outcome && Array.isArray(item.receiver_thread_ids)) {
+          for (const id of item.receiver_thread_ids) launch(id, time)
+        }
         recordCall(identity(item.id), spawn, time, outcome)
       }
     } else if (payload.type === 'token_count') {
       if (Number.isFinite(time)) recordLegacyUsage(payload.info, inYear, turnId)
     } else if (payload.type === 'sub_agent_activity' && payload.kind === 'started') {
-      recordCall(identity(payload.event_id) ?? identity(payload.agent_thread_id), true, time, true)
+      recordActivity(payload.event_id, payload.agent_thread_id, time)
     } else if (toolEvents.has(payload.type)) {
+      if (payload.type === 'collab_agent_spawn_end') launch(payload.new_thread_id, time)
       const spawn = payload.type.startsWith('collab_agent_spawn_')
       const id = identity(payload.call_id)
       if (id || payload.type.endsWith('_begin') || payload.type.endsWith('_request')) {
@@ -342,6 +371,11 @@ function summarizeFile(year, include) {
     let prompts = 0
     let tools = 0
     let agents = 0
+    // A started activity can mirror a successful spawn with a different event ID.
+    for (const [child, { id, time }] of activity) {
+      if (!launches.has(child)) recordCall(id, true, time, true)
+      launch(child, time)
+    }
     for (const call of calls.values()) {
       if (!isInYear(call.time)) continue
       tools += 1
@@ -377,6 +411,12 @@ function summarizeFile(year, include) {
     }
     include(sessionId, {
       recognized,
+      role,
+      parent,
+      root,
+      sessionTime,
+      launches,
+      intervals,
       latestTime,
       prompts,
       days,
@@ -425,22 +465,31 @@ export function createCollector(year) {
     const hours = Array(24).fill(0)
     const models = new Map()
 
-    for (const file of files.values()) {
-      sessions += file.session
-      prompts += file.prompts
+    // A parent can confirm a child even when its own header omits its role.
+    const children = new Set()
+    for (const [id, file] of files) {
+      for (const child of file.launches.keys()) if (child !== id) children.add(child)
+    }
+    for (const [id, file] of files) {
       tools += file.tools
       agents += file.agents
       if (file.tokens !== null) tokens = add(tokens ?? 0, file.tokens)
+      if (children.has(id)) continue
+      sessions += file.session
+      prompts += file.prompts
       for (const project of file.workspaces) projects.add(project)
       for (const [day, amount] of file.days) days.set(day, (days.get(day) ?? 0) + amount)
-      for (const [model, amount] of file.models) models.set(model, (models.get(model) ?? 0) + amount)
+      for (const [model, amount] of file.models)
+        models.set(model, (models.get(model) ?? 0) + amount)
       file.hours.forEach((amount, hour) => {
         hours[hour] += amount
       })
     }
 
+    const swarm = summarizeSwarm(files, year, tokens)
     return {
       version: 1,
+      ...(swarm ? { swarm } : {}),
       year,
       sessions,
       prompts,

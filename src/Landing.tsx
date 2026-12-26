@@ -69,16 +69,22 @@ function Keys({ year }: { year: number }) {
     const canvas = ref.current!,
       c = canvas.getContext('2d')!
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    let start = performance.now(),
-      id = 0,
+    const pressures = Array<number>(5).fill(0)
+    const start = performance.now()
+    let id = 0,
       last = -Infinity,
       alive = true
     function draw(now: number) {
       if (!alive) return
-      if (now - last >= 1000 / 45 || motion.matches) {
+      if (now - last >= 1000 / 60 - 1 || motion.matches) {
+        const mix = 1 - Math.exp(-Math.min(34, now - last) / 51)
+        pressures.forEach((v, i) => {
+          const target = i === hovered.current ? 0.92 : 0
+          pressures[i] = v + (target - v) * mix
+        })
         c.setTransform(2, 0, 0, 2, 0, 0)
         c.clearRect(0, 0, keyWidth, keyHeight)
-        drawKeys(c, year, motion.matches ? -1 : (now - start) / 1000, hovered.current)
+        drawKeys(c, year, motion.matches ? -1 : (now - start) / 1000, pressures)
         last = now
       }
       if (!motion.matches && !document.hidden) id = requestAnimationFrame(draw)

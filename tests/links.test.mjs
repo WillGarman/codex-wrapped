@@ -48,3 +48,18 @@ test('new summaries omit persona data and older cards still decode', () => {
     assert.equal(decodeCard('#card='+Buffer.from(JSON.stringify(malformed)).toString('base64url')),null)
   }
 })
+
+test('the Agents layout shares only the displayed aggregates, with no hidden recap fields', () => {
+  const swarm = { spawned: 18, maxInSession: 7, peakParallel: null, mainTokens: 450, subagentTokens: 555, otherTokens: null };
+  const input = { ...card, swarm, style: 4 };
+  const hash = encodeCard(input);
+  const payload = JSON.parse(Buffer.from(hash.slice(6), 'base64url').toString('utf8'));
+  assert.deepEqual(payload, [3, 2024, 18, 7, -1, 450, 555, -1, 4, 2, 0]);
+  assert.deepEqual(decodeCard(hash), { year: 2024, swarm, style: 4, color: 4, format: 2, demo: false });
+  assert.equal(encodeCard({ ...card, swarm }), encodeCard(card));
+  for (const [i,n] of [[2,-1],[3,19],[4,-2],[5,Number.MAX_SAFE_INTEGER],[8,7],[9,3],[10,2]]) {
+    const invalid = [...payload];
+    invalid[i] = n;
+    assert.equal(decodeCard('#card='+Buffer.from(JSON.stringify(invalid)).toString('base64url')), null);
+  }
+});

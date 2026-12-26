@@ -88,15 +88,6 @@
   font-variant-numeric: tabular-nums;
   margin-top: 18px;
 }
-.block {
-  animation: build 0.75s cubic-bezier(0.18, 0.84, 0.25, 1) both;
-}
-@keyframes build {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scaleY(0.35);
-  }
-}
 @keyframes rise {
   from {
     opacity: 0;
@@ -360,4 +351,78 @@
 .modelList .calendarHint {
   text-align: center;
   margin-top: 7px;
+}
+
+.routes.swarm {
+  margin-top: clamp(20px, 4svh, 52px);
+  max-width: 650px;
+}
+.swarm svg {
+  max-height: 21svh;
+  margin: auto;
+}
+.tokenSplit {
+  width: 91%;
+  margin: clamp(24px, 5svh, 60px) auto 0;
+  text-align: left;
+  font-size: clamp(13px, 1.4vw, 17px);
+  letter-spacing: -0.025em;
+}
+.tokenBar {
+  height: 10px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  transform-origin: left;
+  animation: models 1.1s cubic-bezier(0.2, 0.78, 0.27, 1) both;
+}
+.tokenBar i:first-child,
+.tokenSplit dl div:first-child dt:before {
+  background: #a3caff;
+}
+.tokenBar i:nth-child(2),
+.tokenSplit dl div:nth-child(2) dt:before {
+  background: #1174f7;
+}
+.tokenBar i:nth-child(3),
+.tokenSplit dl div:nth-child(3) dt:before {
+  background: #b2bac5;
+}
+.tokenSplit dl {
+  display: flex;
+  justify-content: space-between;
+  margin: 20px 0 0;
+  gap: 12px;
+}
+.tokenSplit dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.tokenSplit dt:before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.tokenSplit dd {
+  margin: 5px 0 0;
+  font-weight: 510;
+  font-variant-numeric: tabular-nums;
+}
+.tokenSplit dd span {
+  color: var(--muted);
+  font-weight: 440;
+}
+@media (max-width: 530px) {
+  .tokenSplit dl:has(div:nth-child(3)) {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .tokenSplit dl:has(div:nth-child(3)) div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
 }

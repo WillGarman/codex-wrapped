@@ -239,7 +239,7 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
   await page.getByRole('button', { name: 'Go to Models' }).click()
   await expect(page.getByRole('heading', { name: 'tokens' })).toBeVisible()
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('heading', { name: 'agent launches' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'subagents spawned' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: /Your year.*in Codex/i })).toBeVisible()
 })
@@ -353,4 +353,93 @@ test('the sample year uses a factual summary and shows the counts behind each ch
   await expect(page.locator('body')).not.toContainText(/persona|night owl/i)
   await page.getByRole('button', { name: 'Share summary' }).click()
   await expect(page.getByRole('heading', { name: 'Share your recap' })).toBeVisible()
+})
+
+test('shares confirmed agents, compares only those metrics and preserves missing data', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 320, height: 667 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open sessions' }).click()
+  const swarm = {
+    spawned: 17,
+    maxInSession: 4,
+    peakParallel: 3,
+    mainTokens: 310,
+    subagentTokens: 570,
+    otherTokens: 20,
+  }
+  await selectFile(page, 'Import summary JSON', summaryFile({ ...summary, swarm }))
+  await page.getByRole('button', { name: 'View recap' }).click()
+  await page.getByRole('button', { name: 'Go to Agents' }).click()
+  await expect(page.getByRole('heading', { name: '17 subagents spawned' })).toBeVisible()
+  await expect(page.locator('.tokenSplit')).toContainText('570 tokens')
+  await expect(page.locator('.tokenSplit')).toContainText('20 tokens')
+  await expect(page.locator('.routes svg circle')).toHaveCount(3)
+  await expect(page.locator('.advance')).toBeInViewport()
+  await page.getByRole('button', { name: 'Share recap' }).click()
+  await expect(page.getByRole('button', { name: 'Agents', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', /570 subagent tokens/)
+  await expect(page.locator('canvas')).toHaveAttribute('width', '1200')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByRole('status')).toHaveText('Link copied')
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  expect(JSON.parse(Buffer.from(new URL(url).hash.slice(6), 'base64url').toString())).toEqual([
+    3, 2025, 17, 4, 3, 310, 570, 20, 0, 0, 0,
+  ])
+  const visitor = await context.newPage()
+  await visitor.goto(url)
+  await expect(visitor.locator('canvas')).toHaveAttribute('aria-label', /17 subagents spawned/)
+  await visitor.getByRole('button', { name: 'Open sessions' }).click()
+  await selectFile(
+    visitor,
+    'Import summary JSON',
+    summaryFile({
+      ...summary,
+      swarm: {
+        ...swarm,
+        mainTokens: 900,
+        subagentTokens: null,
+        otherTokens: null,
+        peakParallel: null,
+      },
+    }),
+  )
+  await expect(visitor.getByRole('table')).toContainText('Subagents spawned')
+  await expect(visitor.getByRole('table')).not.toContainText('Prompts')
+  await expect(visitor.getByRole('row', { name: /Subagent tokens/ })).toContainText('—')
+  await visitor.getByRole('button', { name: 'View recap' }).click()
+  await visitor.getByRole('button', { name: 'Go to Agents' }).click()
+  await expect(visitor.locator('.tokenSplit')).toContainText('Unavailable')
+  await expect(visitor.locator('.tokenSplit')).not.toContainText('%')
+})
+
+test('raised tiles keep a fixed footprint for the whole animation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
+  const inspect = () =>
+    page.locator('.calendar svg > g').evaluateAll((groups) =>
+      groups.map((g) => {
+        const cap = g.lastElementChild!
+        return [g.getAttribute('transform'), cap.getAttribute('d'), cap.getAttribute('transform')]
+      }),
+    )
+  const start = await inspect()
+  await page.waitForTimeout(550)
+  const mid = await inspect()
+  await page.waitForTimeout(900)
+  const end = await inspect()
+  expect(start.length).toBe(365)
+  for (const sample of [start, mid]) {
+    expect(sample.map((row) => row.slice(0, 2))).toEqual(end.map((row) => row.slice(0, 2)))
+    expect(sample.some((row, i) => row[2] !== end[i][2])).toBe(true)
+  }
+  expect(start.some((row, i) => row[2] !== mid[i][2])).toBe(true)
 })

@@ -2,7 +2,62 @@ import { normalizeModelName } from './models.mjs'
 
 export { normalizeModelName }
 
+export type Swarm = {
+  spawned: number
+  maxInSession: number | null
+  peakParallel: number | null
+  mainTokens: number | null
+  subagentTokens: number | null
+  otherTokens: number | null
+}
+
+export function readSwarm(value: unknown): Swarm {
+  if (!record(value) || Object.keys(value).length !== 6) throw new Error('Invalid agent breakdown.')
+  const spawned = count(value.spawned)
+  const maxInSession = value.maxInSession === null ? null : count(value.maxInSession, spawned)
+  const peakParallel = value.peakParallel === null ? null : count(value.peakParallel)
+  const readTokens = (n: unknown) => (n === null ? null : count(n, Number.MAX_SAFE_INTEGER))
+  const swarm = {
+    spawned,
+    maxInSession,
+    peakParallel,
+    mainTokens: readTokens(value.mainTokens),
+    subagentTokens: readTokens(value.subagentTokens),
+    otherTokens: readTokens(value.otherTokens),
+  }
+  if (
+    maxInSession === 0 ||
+    peakParallel === 0 ||
+    (swarmTotal(swarm) ?? 0) > Number.MAX_SAFE_INTEGER
+  )
+    throw new Error('Invalid agent totals.')
+  return swarm
+}
+
+export function swarmTotal(s: Swarm) {
+  const values = [s.mainTokens, s.subagentTokens, s.otherTokens]
+  return values.every((v) => v === null)
+    ? null
+    : values.reduce<number>((sum, n) => sum + (n ?? 0), 0)
+}
+
+export function tokenParts(s: Swarm) {
+  const total = swarmTotal(s)
+  const rows: [string, number | null][] = [
+    ['Main agent', s.mainTokens],
+    ['Subagents', s.subagentTokens],
+  ]
+  if (s.otherTokens !== null) rows.push(['Other', s.otherTokens])
+  const complete = total && rows.every(([, v]) => v !== null)
+  return rows.map(([name, value]) => ({
+    name,
+    value,
+    ratio: complete && value !== null ? value / total : null,
+  }))
+}
+
 export type Summary = {
+  swarm?: Swarm
   version: 1
   year: number
   sessions: number
@@ -38,6 +93,7 @@ const fields = new Set([
   'tools',
   'agents',
   'tokens',
+  'swarm',
   'days',
   'hours',
   'models',
@@ -64,7 +120,10 @@ function dateKey(value: string, year: number): boolean {
 
 /** Accept only the aggregate format. Never copy arbitrary fields or model labels. */
 export function normalize(input: unknown): Summary {
-  if (!record(input) || Object.keys(input).some((key) => !fields.has(key) || dangerousKeys.has(key))) {
+  if (
+    !record(input) ||
+    Object.keys(input).some((key) => !fields.has(key) || dangerousKeys.has(key))
+  ) {
     throw new Error('Expected a Codex Wrapped aggregate report.')
   }
   if (input.version !== 1) throw new Error('Unsupported report version.')
@@ -108,10 +167,30 @@ export function normalize(input: unknown): Summary {
     if (n) models[name] = (models[name] || 0) + n
     modelTotal += n
   }
-  if (dayTotal !== prompts || hours.reduce((a, b) => a + b, 0) !== prompts || modelTotal !== prompts) {
+  if (
+    dayTotal !== prompts ||
+    hours.reduce((a, b) => a + b, 0) !== prompts ||
+    modelTotal !== prompts
+  ) {
     throw new Error('Activity breakdowns do not match the prompt count.')
   }
-  return { version: 1, year, sessions, prompts, projects, tools, agents, tokens, days, hours, models }
+  const swarm = input.swarm === undefined ? undefined : readSwarm(input.swarm)
+  if (swarm && swarmTotal(swarm) !== tokens)
+    throw new Error('Agent breakdown does not match the token count.')
+  return {
+    version: 1,
+    year,
+    sessions,
+    prompts,
+    projects,
+    tools,
+    agents,
+    tokens,
+    days,
+    hours,
+    models,
+    ...(swarm ? { swarm } : {}),
+  }
 }
 
 export function derive(s: Summary): Derived {
@@ -134,7 +213,8 @@ export function derive(s: Summary): Derived {
   const peakHour = s.hours.indexOf(Math.max(...s.hours))
   const peakMonth = months.indexOf(Math.max(...months))
   const topModel =
-    Object.entries(s.models).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] || 'Other'
+    Object.entries(s.models).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] ||
+    'Other'
   const night = s.hours.reduce((sum, n, h) => sum + (h >= 20 || h < 4 ? n : 0), 0)
   const morning = s.hours.slice(5, 10).reduce((a, b) => a + b, 0)
   let persona: string, description: string
@@ -190,7 +270,9 @@ export function demo(year: number): Summary {
     'gpt-5.4-mini': 0,
     Other: 0,
   }
-  const weights = [5, 3, 2, 1, 1, 1, 2, 3, 5, 9, 12, 13, 10, 12, 16, 14, 11, 8, 7, 9, 13, 19, 23, 17]
+  const weights = [
+    5, 3, 2, 1, 1, 1, 2, 3, 5, 9, 12, 13, 10, 12, 16, 14, 11, 8, 7, 9, 13, 19, 23, 17,
+  ]
   const weightTotal = weights.reduce((a, b) => a + b, 0)
   let prompts = 0,
     sessions = 0,
@@ -236,7 +318,20 @@ export function demo(year: number): Summary {
       ]++
     }
   }
+  const mainTokens = agents ? Math.round(tokens * 0.41) : tokens
   return normalize({
+    ...(agents
+      ? {
+          swarm: {
+            spawned: agents,
+            maxInSession: Math.min(18, agents),
+            peakParallel: Math.min(6, agents),
+            mainTokens,
+            subagentTokens: tokens - mainTokens,
+            otherTokens: null,
+          },
+        }
+      : {}),
     version: 1,
     year,
     sessions,

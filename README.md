@@ -8,7 +8,9 @@
 
 Choose a year and click **Open sessions**. Select the sessions folder in your Codex home, usually `~/.codex/sessions`. You can also run the [Codex skill](docs/skill.md) or the [standalone Node exporter](docs/collector.md) to include archived sessions. Drop the summary JSON onto the site. The demo uses synthetic data. Open a shared card and select **Open sessions** to compare the two recaps locally.
 
-Use the arrow keys, tap the sides or swipe to change chapters. The playback control pauses the story. Reduced-motion users start paused. The last chapter opens a card editor with four layouts, five palettes and three export sizes.
+Use the arrow keys, tap the sides or swipe to change chapters. The playback control pauses the story. Reduced-motion users start paused. The last chapter opens a card editor with up to five layouts, five palettes and three export sizes.
+
+On the Agents chapter, choose **Share** to export confirmed subagents spawned, the most in one session, the most active at once and recorded tokens by agent type. The Agents layout appears when the report contains subagent activity. Its links omit your general recap metrics.
 
 ## Data boundaries
 

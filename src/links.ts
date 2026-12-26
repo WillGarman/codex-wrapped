@@ -1,3 +1,4 @@
+import { readSwarm, type Swarm } from './report.ts'
 /** Read existing v1 links. New cards omit profile labels. */
 export const CARD_PERSONAS = [
   'Night Owl',
@@ -8,21 +9,29 @@ export const CARD_PERSONAS = [
   'Sprint Pilot',
 ] as const
 
-export type Card = {
+type Appearance = {
   year: number
-  prompts: number
-  agents: number
-  tools: number
-  sessions: number
-  activeDays: number
-  streak: number
-  tokens: number | null
-  persona?: string
   color: number
   style: number
   format: number
   demo: boolean
 }
+
+export type Card = Appearance &
+  (
+    | {
+        swarm?: Swarm
+        prompts: number
+        agents: number
+        tools: number
+        sessions: number
+        activeDays: number
+        streak: number
+        tokens: number | null
+        persona?: string
+      }
+    | { style: 4; swarm: Swarm }
+  )
 
 function integer(n: unknown, min: number, max: number): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max
@@ -30,28 +39,53 @@ function integer(n: unknown, min: number, max: number): n is number {
 
 function valid(card: Card): boolean {
   if (!card || typeof card !== 'object') return false
+  if (
+    !integer(card.year, 1900, 9999) ||
+    !integer(card.color, 0, 4) ||
+    !integer(card.style, 0, 4) ||
+    !integer(card.format, 0, 2) ||
+    typeof card.demo !== 'boolean'
+  )
+    return false
+  if (card.style === 4 && card.swarm) {
+    readSwarm(card.swarm)
+    return true
+  }
+  if (!('prompts' in card)) return false
   const daysInYear =
     card.year % 4 === 0 && (card.year % 100 !== 0 || card.year % 400 === 0) ? 366 : 365
   return (
-    integer(card.year, 1900, 9999) &&
     [card.prompts, card.agents, card.tools, card.sessions].every((n) =>
       integer(n, 0, 1_000_000_000),
     ) &&
     integer(card.activeDays, 0, daysInYear) &&
     integer(card.streak, 0, card.activeDays) &&
     (card.tokens === null || integer(card.tokens, 0, Number.MAX_SAFE_INTEGER)) &&
-    (card.persona === undefined || CARD_PERSONAS.some((p) => p === card.persona)) &&
-    integer(card.color, 0, 4) &&
-    integer(card.style, 0, 4) &&
-    integer(card.format, 0, 2) &&
-    typeof card.demo === 'boolean'
+    (card.persona === undefined || CARD_PERSONAS.some((p) => p === card.persona))
   )
 }
 
 /** Versioned, fixed-position integers only; the fragment never contains report details. */
 export function encodeCard(card: Card): string {
   if (!valid(card)) throw new Error('Invalid share card.')
-  const data = [
+  if (card.style === 4 && card.swarm) {
+    const s = card.swarm
+    return fragment([
+      3,
+      card.year,
+      s.spawned,
+      s.maxInSession ?? -1,
+      s.peakParallel ?? -1,
+      s.mainTokens ?? -1,
+      s.subagentTokens ?? -1,
+      s.otherTokens ?? -1,
+      card.color,
+      card.format,
+      Number(card.demo),
+    ])
+  }
+  if (!('prompts' in card)) throw new Error('Invalid share card.')
+  return fragment([
     card.persona === undefined ? 2 : 1,
     card.year,
     card.prompts,
@@ -66,7 +100,10 @@ export function encodeCard(card: Card): string {
     card.style,
     card.format,
     Number(card.demo),
-  ]
+  ])
+}
+
+function fragment(data: number[]) {
   return (
     '#card=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   )
@@ -80,11 +117,22 @@ export function decodeCard(hash: string): Card | null {
     const encoded = hash.slice(6)
     const json = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))
     const data: unknown = JSON.parse(json)
-    if (
-      !Array.isArray(data) ||
-      !((data.length === 14 && data[0] === 1) || (data.length === 13 && data[0] === 2)) ||
-      !data.every(Number.isSafeInteger)
-    )
+    if (!Array.isArray(data) || !data.every(Number.isSafeInteger)) return null
+    if (data[0] === 3 && data.length === 11) {
+      const [, year, spawned, max, peak, main, sub, other, color, format, demo] = data
+      const optional = (n: number) => (n === -1 ? null : n)
+      const swarm = readSwarm({
+        spawned,
+        maxInSession: optional(max),
+        peakParallel: optional(peak),
+        mainTokens: optional(main),
+        subagentTokens: optional(sub),
+        otherTokens: optional(other),
+      })
+      const card: Card = { year, swarm, style: 4, color, format, demo: demo === 1 }
+      return valid(card) && encodeCard(card) === hash ? card : null
+    }
+    if (!((data.length === 14 && data[0] === 1) || (data.length === 13 && data[0] === 2)))
       return null
     if (data[0] === 2) data.splice(9, 0, -1)
     const [

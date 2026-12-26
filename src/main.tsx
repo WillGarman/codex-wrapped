@@ -8,7 +8,7 @@ import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
 import { decodeCard, type Card } from './links'
 type Recap = { data: Summary; demo: boolean }
-function cardFor({ data, demo }: Recap): Card {
+function cardFor({ data, demo }: Recap, showAgents = false): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
   const { streak, activeDays } = derive(data)
   return {
@@ -21,7 +21,8 @@ function cardFor({ data, demo }: Recap): Card {
     streak,
     activeDays,
     color: 0,
-    style: 0,
+    swarm: data.swarm,
+    style: showAgents && data.swarm ? 4 : 0,
     format: 0,
     demo,
   }
@@ -147,7 +148,7 @@ function App() {
         s={recap.data}
         isDemo={recap.demo}
         close={home}
-        share={() => setCard(cardFor(recap))}
+        share={(agents) => setCard(cardFor(recap, agents))}
       />
     )
   return (

@@ -2,7 +2,13 @@
 type Pen = CanvasRenderingContext2D
 export const keyWidth = 900
 export const keyHeight = 348
-export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guides = true) {
+export function drawKeys(
+  c: Pen,
+  year: number,
+  time: number,
+  pressures: number[] = [],
+  guides = true,
+) {
   const draw = (color: string | CanvasGradient, edge?: string, weight = 1) => {
     c.fillStyle = color
     c.fill()
@@ -27,7 +33,7 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
     c.beginPath()
     c.roundRect(-size / 2 + inset, -size / 2 + inset, size - 2 * inset, size - 2 * inset, r)
   }
-  const originY = 260
+  const originY = 254
   if (guides) {
     c.save()
     const fade = c.createRadialGradient(0, 0, 52, 0, 0, 415)
@@ -36,11 +42,11 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
     fade.addColorStop(1, '#a3b3cc00')
     c.strokeStyle = fade
     c.lineWidth = 1.05
-    plane(450, originY - 43, () => {
+    plane(450, originY - 42.48, () => {
       for (let i = -4; i <= 4; i++) {
         c.beginPath()
-        c.moveTo(-470, i * 104 - 52)
-        c.lineTo(470, i * 104 - 52)
+        c.moveTo(-470, i * 118 - 59)
+        c.lineTo(470, i * 118 - 59)
         c.stroke()
         c.beginPath()
         c.moveTo(i * 118 - 59, -280)
@@ -50,9 +56,9 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
     })
     c.restore()
     for (let x of [-295, 295])
-      for (let y of [-52, 52]) {
+      for (let y of [-59, 59]) {
         const X = 450 + x + y * 0.39,
-          Y = originY - 43 + y * 0.705 - 0.18 * x
+          Y = originY - 42.48 + y * 0.705 - 0.18 * x
         c.beginPath()
         c.moveTo(X - 5, Y)
         c.lineTo(X + 5, Y)
@@ -74,36 +80,20 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
     line: string,
     inset = false,
   ) {
-    // The round corners continue down the vertical edges.
-    const size = s / 2
-    const corner = (a: number, b: number) => [x + a + 0.39 * b, y - a * 0.18 + b * 0.705]
-    const edge = [
-      corner(-size + r, -size),
-      corner(-size, -size),
-      corner(-size, -size + r),
-      corner(-size, size - r),
-      corner(-size, size),
-      corner(-size + r, size),
-      corner(size - r, size),
-      corner(size, size),
-      corner(size, size - r),
-    ]
+    // Follow the projected arc between the two outer tangents. Closing the
+    // wall at the unprojected corners leaves little bumps as the cap lifts.
+    const a = s / 2 - r
+    const angle = Math.atan(0.39)
+    const tx = a + r * Math.cos(angle)
+    const ty = a + r * Math.sin(angle)
     c.beginPath()
-    const move = (i: number, dy = 0) => c.lineTo(edge[i][0], edge[i][1] + dy)
-    const turn = (i: number, j: number, dy = 0) =>
-      c.quadraticCurveTo(edge[i][0], edge[i][1] + dy, edge[j][0], edge[j][1] + dy)
-    move(0)
-    turn(1, 2)
-    move(3)
-    turn(4, 5)
-    move(6)
-    turn(7, 8)
-    move(8, h)
-    turn(7, 6, h)
-    move(5, h)
-    turn(4, 3, h)
-    move(2, h)
-    turn(1, 0, h)
+    plane(x, y, () => c.moveTo(-tx, -ty))
+    plane(x, y + h, () => {
+      c.arc(-a, -a, r, Math.PI + angle, Math.PI, true)
+      c.arc(-a, a, r, Math.PI, Math.PI / 2, true)
+      c.arc(a, a, r, Math.PI / 2, angle, true)
+    })
+    plane(x, y, () => c.lineTo(tx, ty))
     c.closePath()
     draw(wall, line, 1.25)
     plane(x, y, () => {
@@ -117,13 +107,13 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
   }
   const phase = time === -1 ? 0 : time % 6
   const pressed = (i: number) => {
-    if (i === hovered) return 0.92
     if (time < 0) return 0
     const t = (phase - 0.65 - 0.245 * i) / 0.42
-    return t < 0 || t > 1 ? 0 : Math.sin(Math.PI * t) ** 2
+    const auto = t < 0 || t > 1 ? 0 : Math.sin(Math.PI * t) ** 2
+    return auto + (1 - auto) * (pressures[i] ?? 0)
   }
   // Shadows stay on the switch plate when a key moves.
-  for (let i = 0; i < 5; i++) {
+  for (let i = 4; i >= 0; i--) {
     const x = 450 + (i - 2) * 118,
       y = originY - i * 21.24
     plane(x, y + 4, () => {
@@ -133,23 +123,41 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
       square(102, 14)
       draw('#b1bfce')
     })
-    plinth(x, y - 10, 106, 8, 13, '#f1f5fa', '#d4dce9', '#a5b1c2')
-    if (i === 4) {
-      plinth(x, y - 22, 72, 13, 9, '#dfecff', '#77a3e3', '#5182c6')
-      plinth(x, y - 36, 42, 15, 6, '#91bdff', '#497ddb', '#2863b7')
-      plane(x, y - 36, () => {
-        c.fillStyle = '#2466d1'
-        c.fillRect(-14, -5, 28, 10)
-        c.fillRect(-5, -14, 10, 28)
-      })
-    }
   }
   for (let i = 4; i >= 0; i--) {
     const blue = i === 4,
       x = 450 + (i - 2) * 118,
       y = originY - i * 21.24
-    const rise = blue ? 28 + (time >= 0 ? 9 * Math.sin(time * 2.05) : 0) : 0
-    const top = y - 53 - rise + pressed(i) * (blue ? rise + 9 : 11)
+    const rise = blue ? 20 + (time >= 0 ? 5 * Math.sin(time * 2.05) : 0) : 0
+    const depth = 25,
+      travel = (blue ? rise + 3 : 7) * pressed(i)
+    const top = y - 42 - rise + travel
+    const z = y - top - depth
+    // The stem telescopes from the plate to the underside of the moving cap.
+    plinth(x, y - 9, 104, 8, 13, '#edf2f8', '#ccd8e7', '#a7b5c8')
+    plane(x, y - 9, () => {
+      c.shadowColor = 'rgba(20,44,92,.32)'
+      c.shadowBlur = 8
+      c.shadowOffsetY = 2
+      square(91, 10)
+      draw(blue ? '#aacafa' : '#c2cedf')
+    })
+    if (blue) {
+      plinth(x, y - 14, 82, 5, 10, '#c0ddff', '#82aeea', '#6998d5')
+      if (z > 14)
+        plinth(
+          x,
+          y - z - 1,
+          60,
+          z - 13,
+          8,
+          '#96c3ff',
+          horizontal(x - 36, 0, 63, 0, ['#507dcc', '#8dbdfd', '#487ed4']),
+          '#4072bb',
+        )
+    } else if (z > 9) {
+      plinth(x, y - z - 1, 92, z - 8, 10, '#c4d1e0', '#c1cedf', '#a1afc1')
+    }
     const wall = horizontal(
       x - 65,
       0,
@@ -160,7 +168,7 @@ export function drawKeys(c: Pen, year: number, time: number, hovered = -1, guide
         : ['#e2e8f1', '#f4f7fc', '#d7dfe9', '#d0d8e3', '#c5cfdd', '#c7d2e1', '#c1cbda'],
     )
     const face = blue ? ['#1683ff', '#237cfe', '#0862e9'] : ['#f3f6fb', '#ffffff', '#edf1f8']
-    plinth(x, top, 108, 34, 16, face, wall, blue ? '#1559ca' : '#8f9eb2', true)
+    plinth(x, top, 104, depth, 15, face, wall, blue ? '#1559ca' : '#8f9eb2', true)
     plane(x, top, () => {
       c.lineJoin = 'round'
       c.lineCap = 'round'

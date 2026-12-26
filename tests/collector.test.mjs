@@ -311,3 +311,98 @@ test("the CLI handles help, invalid options, and missing session directories", a
   assert.match(empty.stderr, /No readable/);
   assert.equal(empty.stdout, "");
 });
+
+test("deduplicates child threads and splits observed tokens by role, including nested agents", () => {
+  const collector = createCollector(year);
+  const main = [
+    meta("main", { source: "cli" }),
+    event("user_message"),
+    event("collab_agent_spawn_end", { call_id: "a", new_thread_id: "child" }),
+    event("sub_agent_activity", { kind: "started", agent_thread_id: "child", event_id: "b" }),
+    event("item_completed", { item: { type: "SubAgentActivity", id: "b", kind: "started", agent_thread_id: "child" } }),
+    event("collab_agent_spawn_end", { call_id: "failed", new_thread_id: null }),
+    entry("response_item", { type: "function_call", call_id: "unconfirmed", name: "spawn_agent" }),
+    snapshot(600, 600),
+    entry("token_usage_record", { response_id: "mirror", usage: { total_tokens: 600 } }),
+  ];
+  const child = [
+    meta("child", { source: { subagent: { thread_spawn: { parent_thread_id: "main" } } } }),
+    event("user_message"),
+    event("task_started", { turn_id: "t" }),
+    event("item_completed", { item: { type: "CollabAgentToolCall", tool: "spawn_agent", status: "completed", receiver_thread_ids: [privateText] } }),
+    snapshot(300, 300),
+    event("task_complete", { turn_id: "t" }, afternoon),
+  ];
+  read(collector, child);
+  read(collector, main);
+  read(collector, child);
+  read(collector, [
+    meta(privateText, { thread_source: "subagent", parent_thread_id: "child" }),
+    event("turn_started", { turn_id: "one" }),
+    event("turn_started", { turn_id: "two" }),
+    entry("token_usage_record", { thread_id: privateText, usage: { input_tokens: 80, output_tokens: 20 } }),
+    event("turn_aborted", { turn_id: "one" }, afternoon),
+    event("turn_complete", { turn_id: "two" }, afternoon),
+  ]);
+  read(collector, [meta("review", { source: { subagent: "review" } }), snapshot(10, 10)]);
+  read(collector, [meta("unknown", {}), snapshot(5, 5)]);
+  const report = collector.result();
+  assert.deepEqual(report.swarm, {
+    spawned: 2, maxInSession: 2, peakParallel: 2, mainTokens: 600, subagentTokens: 400, otherTokens: 15,
+  });
+  assert.equal(report.prompts, 1);
+  assert.equal(report.tokens, 1015);
+  assert.equal(JSON.stringify(report).includes(privateText), false);
+});
+
+test("overlap is measured within a root, excludes touching or incomplete turns, and clips to the year", () => {
+  const collector = createCollector(year);
+  const noon = new Date(year, 3, 7, 12, 0).toISOString();
+  for (const [id, session_id, from, to] of [
+    ["old", "a", previousYear, morning],
+    ["first", "a", morning, noon],
+    ["second", "a", noon, afternoon],
+    ["parallel-but-unrelated", "b", morning, afternoon],
+    ["incomplete", "a", morning, null],
+    ["entirely-previous-year", "a", previousYear, previousYear],
+  ]) {
+    read(collector, [
+      meta(id, { session_id, thread_source: "subagent" }, from),
+      event("task_started", { turn_id: id }, from),
+      ...(to ? [event("task_complete", { turn_id: id }, to)] : []),
+    ]);
+  }
+  assert.deepEqual(collector.result().swarm, {
+    spawned: 4, maxInSession: 3, peakParallel: 1, mainTokens: null, subagentTokens: null, otherTokens: null,
+  });
+});
+
+test("does not turn attempted launches into spawns, or absent child usage into zero", () => {
+  const c = createCollector(year);
+  read(c, [meta("main", { source: "vscode" }), event("user_message"), snapshot(125, 125),
+    entry("response_item", { type: "function_call", call_id: "attempt", name: "spawn_agent" })]);
+  assert.equal(c.result().swarm, undefined);
+  read(c, [meta("m2", { thread_source: "user" }),
+    event("collab_agent_spawn_end", { new_thread_id: "child" })]);
+  assert.deepEqual(c.result().swarm, {
+    spawned: 1, maxInSession: 1, peakParallel: null, mainTokens: 125, subagentTokens: null, otherTokens: null,
+  });
+  read(c, [meta("child", { source: "subagent" }), snapshot(0, 0)]);
+  assert.equal(c.result().swarm.subagentTokens, 0);
+});
+
+test("parent evidence identifies a child when its own header has no source", () => {
+  const c = createCollector(year);
+  read(c, [meta("child", {}), event("user_message"), snapshot(12, 12)]);
+  read(c, [meta("root", {}), event("user_message"),
+    event("collab_agent_spawn_end", { call_id: "parent-call", new_thread_id: "child" }),
+    event("sub_agent_activity", { event_id: "mirror", kind: "started", agent_thread_id: "child" }),
+  ]);
+  const report = c.result();
+  assert.equal(report.sessions, 1);
+  assert.equal(report.prompts, 1);
+  assert.equal(report.agents, 1);
+  assert.equal(report.tools, 1);
+  assert.equal(report.swarm.spawned, 1);
+  assert.equal(report.swarm.subagentTokens, 12);
+});

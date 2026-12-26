@@ -21,7 +21,8 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
   const url = window.location.origin + '/' + encodeCard(card)
   const size = sizes[card.format]
   const filename = 'codex-wrapped-' + card.year + '.png'
-  const patch = (v: Partial<Card>) => {
+  const patch = (v: Partial<Pick<Card, 'style' | 'color' | 'format'>>) => {
+    if (!('prompts' in card)) return
     const preview = canvas.current?.getBoundingClientRect()
     if (preview && preview.bottom < 80)
       canvas.current?.scrollIntoView({
@@ -114,20 +115,33 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
             <canvas
               ref={canvas}
               aria-label={
-                card.prompts +
-                ' prompts, ' +
-                card.sessions +
-                ' sessions, ' +
-                card.activeDays +
-                ' active days, ' +
-                card.streak +
-                ' day streak, ' +
-                card.agents +
-                ' agents, ' +
-                card.tools +
-                ' tool calls, ' +
-                (card.tokens ?? 'unrecorded') +
-                ' tokens'
+                card.style === 4 && card.swarm
+                  ? [
+                      card.swarm.spawned + ' subagents spawned',
+                      (card.swarm.maxInSession ?? 'unknown') + ' most in one session',
+                      (card.swarm.peakParallel ?? 'unknown') + ' most at once',
+                      (card.swarm.mainTokens ?? 'unrecorded') + ' main agent tokens',
+                      (card.swarm.subagentTokens ?? 'unrecorded') + ' subagent tokens',
+                      ...(card.swarm.otherTokens === null
+                        ? []
+                        : [card.swarm.otherTokens + ' other tokens']),
+                    ].join(', ')
+                  : 'prompts' in card
+                    ? card.prompts +
+                      ' prompts, ' +
+                      card.sessions +
+                      ' sessions, ' +
+                      card.activeDays +
+                      ' active days, ' +
+                      card.streak +
+                      ' day streak, ' +
+                      card.agents +
+                      ' agent calls, ' +
+                      card.tools +
+                      ' tool calls, ' +
+                      (card.tokens ?? 'unrecorded') +
+                      ' tokens'
+                    : undefined
               }
               role="img"
               style={{ aspectRatio: size[0] + '/' + size[1] }}
@@ -151,7 +165,7 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
               <div className="field">
                 <h3>Layout</h3>
                 <div className="choice">
-                  {layouts.map((name, i) => (
+                  {layouts.slice(0, card.swarm ? layouts.length : 4).map((name, i) => (
                     <button
                       key={name}
                       aria-pressed={card.style === i}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Play, Pause, X, Share } from 'lucide-react'
-import { derive, type Summary, compact } from './report'
+import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
 import './story.css'
 
@@ -38,54 +38,101 @@ function calendar(s: Summary) {
   })
   return { days, first: end - best + 1, end }
 }
+// A single projection sets both the cell pitch and the face corners. Paint
+// nearer rows last, then the left neighbor, so no rear wall crosses a cap.
+const across = [15.55, -2.06]
+const along = [5.35, 13.7]
+const fillRatio = 0.846
+const [ux, uy] = across.map((v) => v * fillRatio)
+const [vx, vy] = along.map((v) => v * fillRatio)
+const cap = `M0 0 l${ux} ${uy} ${vx} ${vy} ${-ux} ${-uy} Z`
+const wall = (h: number) => `M0 0 l${vx} ${vy} ${ux} ${uy} v${-h} l${-ux} ${-uy} ${-vx} ${-vy} Z`
+const shade = (h: number) => `M0 0 l${vx} ${vy} v${-h} l${-vx} ${-vy} Z`
+
 function Calendar({ s, streak }: { s: Summary; streak: boolean }) {
   const { days, first, end } = useMemo(() => calendar(s), [s])
   const max = Math.max(1, ...Object.values(s.days))
   const peakDay = useMemo(() => derive(s).peakDay, [s])
+  const surface = useRef<SVGSVGElement>(null)
+  const tiles = useMemo(
+    () =>
+      [...days]
+        .sort((a, b) => a.row - b.row || b.week - a.week)
+        .map((cell) => {
+          const { week, row, i, n } = cell
+          const strength = streak ? Number(i >= first && i <= end) : n / max
+          const height = 1.35 + (streak ? 14 * strength : 19 * strength)
+          const x = 20 + across[0] * week + along[0] * row,
+            y = 169 + across[1] * week + along[1] * row
+          return { ...cell, x, y, height, strength }
+        }),
+    [days, streak, first, end, max],
+  )
+  // Animate the extrusion, never scale the top face or move the footprint.
+  useLayoutEffect(() => {
+    const svg = surface.current!
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const cells = tiles.map(({ height, week, row }, k) => {
+      const [side, edge, top] = Array.from(svg.children[k].children)
+      return { side, edge, top, height, delay: week * 10 + row * 21, last: height }
+    })
+    let id = 0
+    const start = performance.now()
+    function frame(now: number) {
+      let pending = false
+      for (const cell of cells) {
+        const u = motion.matches ? 1 : Math.min(1, Math.max(0, (now - start - cell.delay) / 640))
+        const h = u === 1 ? cell.height : 1.35 + (cell.height - 1.35) * u * u * (3 - 2 * u)
+        if (u < 1) pending = true
+        if (cell.last === h) continue
+        cell.last = h
+        cell.side.setAttribute('d', wall(h))
+        cell.edge.setAttribute('d', shade(h))
+        cell.top.setAttribute('transform', 'translate(0 ' + -h + ')')
+      }
+      if (pending) id = requestAnimationFrame(frame)
+    }
+    frame(start)
+    return () => cancelAnimationFrame(id)
+  }, [tiles])
   const [selected, select] = useState<number | null>(null)
   const active = selected !== null ? days[selected] : undefined
   return (
     <div className="calendar">
       <svg
         viewBox="0 0 900 316"
+        ref={surface}
         aria-label={streak ? 'Longest streak highlighted on calendar' : 'Prompts per day'}
         role="img"
         onMouseLeave={() => select(null)}
+        strokeLinejoin="round"
       >
-        {days.map(({ n, key, week, row, i }) => {
-          const x = 17 + week * 15.5 + row * 6.1,
-            y = 174 + row * 12.9 - week * 2.02
-          const inRun = i >= first && i <= end
-          const fraction = streak ? (inRun ? 1 : 0) : Math.sqrt(n / max)
-          const h = streak ? (inRun ? 31 : 2) : 2 + fraction * 34
+        {tiles.map(({ n, key, x, y, i, height, strength }) => {
+          const color = strength ? Math.pow(strength, 0.64) : 0
           const face =
             selected === i
-              ? '#162b44'
-              : fraction
-                ? 'hsl(212 95% ' + (95 - 46 * fraction) + '%)'
+              ? '#112a4d'
+              : strength
+                ? 'hsl(213 96% ' + (92 - 42 * color) + '%)'
                 : n
-                  ? '#cfdbeb'
-                  : '#ebeff4'
-          const side = fraction ? 'hsl(214 86% ' + (85 - 44 * fraction) + '%)' : '#dce4ed'
+                  ? '#c8d7eb'
+                  : '#eaf0f7'
+          const side = strength ? 'hsl(215 83% ' + (81 - 40 * color) + '%)' : '#d6e0ec'
           return (
             <g
               key={key}
               transform={'translate(' + x + ' ' + y + ')'}
               onMouseEnter={() => select(i)}
             >
-              <g className="block" style={{ animationDelay: week * 11 + row * 16 + 'ms' }}>
-                <path
-                  d={'M0 0 l5.4 11.5 13.9 -1.8 v-' + h + ' l-13.9 1.8 -5.4 -11.5 Z'}
-                  fill={side}
-                />
-                <path d={'M0 0 l5.4 11.5 v-' + h + ' l-5.4 -11.5Z'} fill="#022869" opacity=".14" />
-                <path
-                  d={'M0 ' + -h + ' l13.9 -1.8 5.4 11.5 -13.9 1.8Z'}
-                  stroke="#fff"
-                  strokeWidth=".58"
-                  fill={face}
-                />
-              </g>
+              <path d={wall(height)} fill={side} stroke="white" strokeWidth=".68" />
+              <path d={shade(height)} fill="#0e3d77" opacity=".19" />
+              <path
+                d={cap}
+                transform={'translate(0 ' + -height + ')'}
+                stroke="white"
+                strokeWidth=".66"
+                fill={face}
+              />
             </g>
           )
         })}
@@ -133,12 +180,43 @@ function Timeline({ values, clock = false }: { values: number[]; clock?: boolean
     </div>
   )
 }
-function Agents() {
+function TokenSplit({ data }: { data: Swarm }) {
+  const rows = tokenParts(data)
+  if (rows.every((r) => r.value === null)) return null
   return (
-    <div className="routes">
+    <div className="tokenSplit">
+      {rows[0].ratio !== null && (
+        <div className="tokenBar" aria-hidden="true">
+          {rows.map((r) => (
+            <i key={r.name} style={{ width: (r.ratio ?? 0) * 100 + '%' }} />
+          ))}
+        </div>
+      )}
+      <dl>
+        {rows.map(({ name, value, ratio }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd title={value === null ? 'No token records' : fmt(value) + ' tokens'}>
+              {value === null ? 'Unavailable' : compact(value) + ' tokens'}
+              {ratio !== null && <span> · {Math.round(100 * ratio)}%</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+function Agents({ data }: { data?: Swarm }) {
+  const lines = Math.min(
+    12,
+    data?.peakParallel ?? data?.maxInSession ?? (data ? Math.max(1, data.spawned) : 9),
+  )
+  return (
+    <div className={data ? 'routes swarm' : 'routes'}>
       <svg viewBox="0 0 660 196" fill="none" aria-hidden="true">
-        {Array.from({ length: 9 }, (_, i) => {
-          const y = i * 21 + 14
+        {Array.from({ length: lines }, (_, i) => {
+          const y = 98 + (i - (lines - 1) / 2) * Math.min(34, 168 / Math.max(1, lines - 1))
           const path =
             'M40 98 H176 C272 98 233 ' + y + ' 350 ' + y + ' H370 C484 ' + y + ' 440 98 533 98 H620'
           return (
@@ -179,6 +257,7 @@ function Agents() {
           </g>
         ))}
       </svg>
+      {data && <TokenSplit data={data} />}
     </div>
   )
 }
@@ -206,6 +285,11 @@ function Page({ i, s }: { i: number; s: Summary }) {
   const d = useMemo(() => derive(s), [s])
   const peak = months[d.peakMonth],
     h = d.peakHour
+  const stats = s.swarm
+  const highlights = [
+    stats?.maxInSession && fmt(stats.maxInSession) + ' in one session',
+    stats?.peakParallel && fmt(stats.peakParallel) + ' at once',
+  ].filter(Boolean)
   const content = [
     {
       value: s.prompts,
@@ -231,20 +315,27 @@ function Page({ i, s }: { i: number; s: Summary }) {
       desc: 'Your busiest hour in local time',
       chart: <Timeline clock values={s.hours} />,
     },
-    {
-      value: s.agents || s.tools,
-      title: s.agents
-        ? s.agents === 1
-          ? 'agent launch'
-          : 'agent launches'
-        : s.tools === 1
-          ? 'tool call'
-          : 'tool calls',
-      desc: s.agents
-        ? count(s.tools, 'tool call') + ' in total'
-        : count(s.projects, 'working folder'),
-      chart: <Agents />,
-    },
+    stats
+      ? {
+          value: stats.spawned,
+          title: stats.spawned === 1 ? 'subagent spawned' : 'subagents spawned',
+          desc: highlights.join(' · ') || count(s.tools, 'tool call') + ' in total',
+          chart: <Agents data={stats} />,
+        }
+      : {
+          value: s.agents || s.tools,
+          title: s.agents
+            ? s.agents === 1
+              ? 'agent call'
+              : 'agent calls'
+            : s.tools === 1
+              ? 'tool call'
+              : 'tool calls',
+          desc: s.agents
+            ? count(s.tools, 'tool call') + ' in total'
+            : count(s.projects, 'working folder'),
+          chart: <Agents />,
+        },
     {
       value: s.tokens ?? s.prompts,
       title: s.tokens !== null ? 'tokens' : 'prompts',
@@ -263,7 +354,7 @@ function Page({ i, s }: { i: number; s: Summary }) {
             ['Active days', d.activeDays],
             ['Longest streak', count(d.streak, 'day')],
             ['Tool calls', s.tools],
-            ['Agent launches', s.agents],
+            stats ? ['Subagents spawned', stats.spawned] : ['Agent calls', s.agents],
             ['Projects', s.projects],
             ['Tokens', s.tokens],
           ].map(([key, value]) => (
@@ -302,7 +393,7 @@ export function Story({
   s: Summary
   isDemo: boolean
   close: () => void
-  share: () => void
+  share: (agents?: boolean) => void
 }) {
   const [idx, setIdx] = useState(0)
   const [paused, setPaused] = useState(
@@ -370,7 +461,7 @@ export function Story({
           </span>
         </div>
         <nav>
-          <button className="shareButton" onClick={share} aria-label="Share recap">
+          <button className="shareButton" onClick={() => share(idx === 4)} aria-label="Share recap">
             <Share size={16} />
             <span>Share</span>
           </button>

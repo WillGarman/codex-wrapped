@@ -80,3 +80,14 @@ test('compact formats counts and rolls over rounded boundaries', () => {
     assert.equal(compact(n), expected);
   }
 });
+
+test('agent summaries are numeric only and partition the exact total', () => {
+  const report = demo(2025);
+  for (const change of [
+    { mainTokens: 1 }, { subagentTokens: null }, { otherTokens: -1 },
+    { maxInSession: report.swarm.spawned + 1 }, { peakParallel: 0 },
+    { spawned: '12' }, { thread_id: 'SYNTHETIC_PRIVATE_MARKER' },
+  ]) assert.throws(() => normalize({ ...report, swarm: { ...report.swarm, ...change } }));
+  const old = normalize(fixture());
+  assert.equal(old.swarm, undefined);
+});
