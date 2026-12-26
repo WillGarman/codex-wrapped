@@ -67,6 +67,32 @@ const summary = {
   models: { 'gpt-5.4': 7 },
 }
 
+function clickSide(page: Page, side: 'left' | 'right') {
+  const { width, height } = page.viewportSize()!
+  return page.mouse.click(width * (side === 'left' ? 0.15 : 0.85), height * 0.86)
+}
+
+async function advanceTo(page: Page, chapter: string) {
+  const progress = page.getByRole('progressbar')
+  const total = Number(await progress.getAttribute('aria-valuemax'))
+  for (let i = 0; i < total; i++) {
+    const current = await progress.getAttribute('aria-valuetext')
+    if (current?.startsWith(chapter + ',')) return
+    const choice = page.locator('button.guessKey, button.promptRow').first()
+    if (await choice.isVisible()) await choice.click()
+    await page.keyboard.press('ArrowRight')
+    await expect(progress).not.toHaveAttribute('aria-valuetext', current!)
+  }
+  throw new Error('Chapter missing: ' + chapter)
+}
+
+function expectChapter(page: Page, chapter: string) {
+  return expect(page.getByRole('progressbar')).toHaveAttribute(
+    'aria-valuetext',
+    new RegExp('^' + chapter + ','),
+  )
+}
+
 function summaryFile(body: unknown = summary) {
   return {
     name: 'codex-wrapped.json',
@@ -232,8 +258,8 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
   await page.goto('/')
   await page.getByRole('button', { name: 'View example' }).click()
   const promptTotal = await page.getByRole('heading', { name: /prompts/i }).innerText()
-  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Back|Next|Show answer)$/ })).toHaveCount(0)
+  await expectChapter(page, 'Prompts')
 
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('heading', { name: 'days in a row' })).toBeVisible()
@@ -241,18 +267,17 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
   await expect(page.locator('.calendar[data-motion]')).toHaveCount(0)
   await expect(page.locator('.heat')).toHaveAttribute('opacity', '0')
   await expect(page.locator('.runDay text[opacity="1"]')).toHaveCount(16)
-  await expect(page.getByRole('button', { name: 'Go to Streak' })).toHaveAttribute(
-    'aria-current',
-    'step',
-  )
-  await page.getByRole('button', { name: 'Go to Models' }).click()
+  await expectChapter(page, 'Streak')
+  await advanceTo(page, 'Models')
   await expect(page.getByRole('heading', { name: /Which model/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Show answer' }).click()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.modelKeys')).toBeVisible()
+  await page.getByRole('button', { name: 'gpt-5.4', exact: true }).press('Enter')
   const topCount = await page.locator('.modelList > div').first().getAttribute('title')
   await expect(page.locator('.chapterTitle p')).toHaveText(
     topCount!.split(' ')[0] + ' of ' + promptTotal,
   )
-  await expect(page.locator('.modelList .calendarHint')).toHaveCount(0)
+  await expect(page.locator('.modelList .calendarHint')).toHaveText('You got it')
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('heading', { name: /workdays/ })).toBeVisible()
   await expect(page.locator('.runtimeChart dd')).toHaveCount(2)
@@ -281,9 +306,9 @@ test('keeps the landing page, import dialog, and demo controls inside a narrow p
   await expect(dialog).toHaveCount(0)
 
   await page.getByRole('button', { name: 'View example' }).click()
-  const next = page.getByRole('button', { name: 'Next', exact: true })
-  await expect(next).toBeInViewport({ ratio: 1 })
-  await next.click()
+  await expect(page.locator('.tapHint')).toBeInViewport({ ratio: 1 })
+  await clickSide(page, 'right')
+  await expect(page.locator('.tapHint')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'days in a row' })).toBeVisible()
   await checkPageWidth()
   await page.getByRole('button', { name: 'Close story' }).click()
@@ -303,7 +328,7 @@ test('exports and opens the shared card without exposing detailed history', asyn
   await page.getByRole('button', { name: 'Slate' }).click()
   await page.getByRole('button', { name: 'Story', exact: true }).click()
   const getDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download PNG' }).click()
+  await page.getByRole('button', { name: 'Save image' }).click()
   const download = await getDownload
   expect(download.suggestedFilename()).toBe('codex-wrapped-2026.png')
   const { readFile } = await import('node:fs/promises')
@@ -360,21 +385,20 @@ test('the sample year uses a factual summary and shows the counts behind each ch
   await page.getByRole('button', { name: 'View example' }).click()
   await expect(page.getByText('Example · 2025')).toBeVisible()
   await expect(page.locator('.calendar svg > g')).toHaveCount(365)
-  await page.getByRole('button', { name: 'Go to Peak month' }).click()
-  await page.getByRole('button', { name: 'Show answer' }).click()
-  await expect(page.locator('.calendarHint')).toBeEmpty()
+  await advanceTo(page, 'Peak month')
+  await page.getByRole('button', { name: 'January' }).click()
+  await expect(page.locator('.calendarHint')).toContainText(/You (got it|picked January)/)
   await page.locator('.columns > div').first().hover()
   await expect(page.locator('.calendarHint')).toContainText('January')
-  await page.getByRole('button', { name: 'Go to Peak hour' }).click()
+  await advanceTo(page, 'Peak hour')
   await expect(page.locator('.chapterTitle p')).toHaveText(/^Busiest hour · [\d,]+ prompts$/)
   await expect(page.locator('.calendarHint')).toBeEmpty()
   await page.locator('.columns > div').nth(13).hover()
   await expect(page.locator('.calendarHint')).toContainText('1 PM – 2 PM')
-  await page.getByRole('button', { name: 'Go to Summary' }).click()
-  await expect(page.getByRole('heading', { name: '2025 in Codex' })).toBeVisible()
-  await expect(page.locator('.totals dt')).toHaveCount(8)
+  await advanceTo(page, 'Models')
+  await page.locator('.modelKeys button').first().click()
   await expect(page.locator('body')).not.toContainText(/persona|night owl/i)
-  await page.getByRole('button', { name: 'Share summary' }).click()
+  await clickSide(page, 'right')
   await expect(page.getByRole('heading', { name: 'Share your recap' })).toBeVisible()
 })
 
@@ -396,19 +420,18 @@ test('shares confirmed agents, compares only those metrics and preserves missing
   }
   await selectFile(page, 'Import summary JSON', summaryFile({ ...summary, swarm }))
   await page.getByRole('button', { name: 'View recap' }).click()
-  await page.getByRole('button', { name: 'Go to Agents' }).click()
+  await advanceTo(page, 'Agents')
   await expect(page.getByRole('heading', { name: '17 subagents spawned' })).toBeVisible()
   await expect(page.locator('.tokenSplit')).toContainText('570 tokens')
   await expect(page.locator('.tokenSplit')).toContainText('20 tokens')
   await expect(page.locator('.routes svg circle')).toHaveCount(3)
-  await expect(page.locator('.advance')).toBeInViewport()
   await page.getByRole('button', { name: 'Share recap' }).click()
   await expect(page.getByRole('button', { name: 'Agents', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
-  await expect(page.locator('canvas')).toHaveAttribute('aria-label', /570 subagent tokens/)
-  await expect(page.locator('canvas')).toHaveAttribute('width', '1200')
+  await expect(page.locator('.current canvas')).toHaveAttribute('aria-label', /570 subagent tokens/)
+  await expect(page.locator('.current canvas')).toHaveAttribute('width', '1200')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByRole('button', { name: 'Copy link' }).click()
   await expect(page.getByRole('status')).toHaveText('Link copied')
@@ -438,7 +461,7 @@ test('shares confirmed agents, compares only those metrics and preserves missing
   await expect(visitor.getByRole('table')).not.toContainText('Prompts')
   await expect(visitor.getByRole('row', { name: /Subagent tokens/ })).toContainText('—')
   await visitor.getByRole('button', { name: 'View recap' }).click()
-  await visitor.getByRole('button', { name: 'Go to Agents' }).click()
+  await advanceTo(visitor, 'Agents')
   await expect(visitor.locator('.tokenSplit')).toContainText('Unavailable')
   await expect(visitor.locator('.tokenSplit')).not.toContainText('%')
 })
@@ -474,22 +497,24 @@ test('month and model guesses reveal real answers, stay local and survive back n
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await page.goto('/')
   await click('View example')
-  await click('Go to Peak month')
+  await advanceTo(page, 'Peak month')
   await expect(page.getByRole('heading')).toContainText('most tokens')
   await expect(page.locator('.guessKey')).toHaveCount(12)
   await expect(page.locator('.columns i')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Show answer' })).toBeInViewport()
+  await expect(page.locator('.guessKey').last()).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('Show answer')).toHaveCount(0)
   await click('December')
   await expect(page.getByRole('heading')).toHaveText('January')
   await expect(page.locator('.calendarHint')).toContainText('You picked December')
   await expect(page.locator('.columns i')).toHaveCount(12)
-  await click('Next')
+  await clickSide(page, 'right')
   await expect(page.locator('.columns i')).toHaveCount(24)
   await page.locator('.columns > div').last().hover()
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('.calendarHint')).toContainText('You picked December')
-  await click('Go to Models')
-  await expect(page.getByRole('button', { name: 'Show answer' })).toBeInViewport()
+  await advanceTo(page, 'Models')
+  await expect(page.locator('.guessKey').last()).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('Show answer')).toHaveCount(0)
   await click('gpt-5.4')
   await expect(page.locator('.calendarHint')).toHaveText('You got it')
   await expect(page.getByRole('heading')).toHaveText('gpt-5.4')
@@ -508,13 +533,13 @@ test('a prompt-only history asks a prompt question and credits tied months', asy
     summaryFile({ ...summary, days: { '2025-03-21': 3, '2025-04-10': 3, '2025-05-11': 1 } }),
   )
   await click('View recap')
-  await click('Go to Peak month')
+  await advanceTo(page, 'Peak month')
   await expect(page.getByRole('heading')).toContainText('most prompts')
   await click('April')
   await expect(page.getByRole('heading')).toHaveText('April')
   await expect(page.locator('.calendarHint')).toHaveText('You got it')
   await expect(page.locator('.chapterTitle')).toContainText('Tied')
-  await click('Go to Models')
+  await advanceTo(page, 'Models')
   await expect(page.getByRole('heading')).toHaveText('900 tokens')
   await expect(page.locator('.guessKey')).toHaveCount(0)
 })
@@ -531,8 +556,10 @@ test('the imported token month wins even when prompts peak in a different month'
     summaryFile({ ...summary, monthlyTokens: [0, 300, 100, 500, 0, 0, 0, 0, 0, 0, 0, 0] }),
   )
   await click('View recap')
-  await click('Go to Peak month')
+  await advanceTo(page, 'Peak month')
   await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.guessKey')).toHaveCount(12)
+  await click('April')
   await expect(page.getByRole('heading')).toHaveText('April')
   await expect(page.locator('.chapterTitle')).toContainText('500 tokens')
   await expect(page.locator('.calendarHint')).not.toContainText('picked')
@@ -638,61 +665,59 @@ test('the original calendar cells unfold and return, including interrupted motio
   expect(await day!.evaluate((el) => el.isConnected)).toBe(true)
 })
 
-test('the recap holds every card, quiz answer and summary until the reader moves on', async ({
-  page,
-}) => {
+test('the recap holds each result and ends directly on the share page', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.install({ time: today })
   await page.goto('/')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await click('View example')
-  const current = page.locator('.segments [aria-current]')
   const hold = async (name: string) => {
-    await expect(current).toHaveAttribute('aria-label', 'Go to ' + name)
+    await expectChapter(page, name)
     await page.clock.fastForward(60000)
-    await expect(current).toHaveAttribute('aria-label', 'Go to ' + name)
+    await expectChapter(page, name)
   }
   await hold('Prompts')
   await page.mouse.click(4, 270)
+  await expectChapter(page, 'Prompts')
   await page.mouse.click(1200, 270)
-  await expect(current).toHaveAttribute('aria-label', 'Go to Prompts')
-  await click('Next')
   await hold('Streak')
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Peak month')
   await click('January')
   await hold('Peak month')
   await expect(page.locator('.calendarHint')).toHaveText('You got it')
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Peak hour')
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Top prompts')
-  await click('Show answer')
+  await page.locator('button.promptRow').first().click()
   await hold('Top prompts')
   await expect(page.locator('.promptAmount')).toHaveCount(3)
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Agents')
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Runtime')
-  await click('Next')
+  await clickSide(page, 'right')
   await hold('Models')
-  await click('Show answer')
+  await click('gpt-5.4')
   await hold('Models')
-  await click('Next')
-  await hold('Summary')
-  await click('Share summary')
-  await click('Close share card')
-  await expect(current).toHaveAttribute('aria-label', 'Go to Summary')
-  await click('Back')
+  await clickSide(page, 'right')
+  await hold('Share')
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  await click('Back to recap')
+  await expectChapter(page, 'Models')
   await expect(page.locator('.modelList')).toBeVisible()
-  await click('Go to Peak month')
+  for (const name of ['Runtime', 'Agents', 'Top prompts', 'Peak hour', 'Peak month']) {
+    await page.keyboard.press('ArrowLeft')
+    await expectChapter(page, name)
+  }
   await expect(page.locator('.calendarHint')).toHaveText('You got it')
 })
 
 test('the guide rotates independently and has a direct source link', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  await page.getByRole('button', { name: 'How it works', exact: true }).click()
+  await page.getByRole('button', { name: 'Scroll to how it works', exact: true }).click()
   const section = page.getByRole('region', { name: 'How it works' })
   await expect(section.locator('h2')).toHaveText('Your files stay local')
   await expect(section.locator('svg .guidePaper')).toHaveCount(3)
@@ -715,7 +740,7 @@ test('answers with the keyboard and reorders the example into a ranked list', as
   await page.goto('/')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await click('View example')
-  await click('Go to Top prompts')
+  await advanceTo(page, 'Top prompts')
   await expect(page.getByRole('heading')).toHaveText('Which prompt used the most tokens?')
   await expect(page.locator('.promptRow')).toHaveCount(3)
   await expect(page.locator('.promptAmount')).toHaveCount(0)
@@ -729,9 +754,9 @@ test('answers with the keyboard and reorders the example into a ranked list', as
     '937,422 tokens',
     '412,051 tokens',
   ])
-  await click('Next')
+  await clickSide(page, 'right')
   await expect(page.getByRole('heading')).toContainText('subagents spawned')
-  await click('Back')
+  await clickSide(page, 'left')
   await expect(page.locator('.promptAmount')).toHaveCount(3)
 })
 
@@ -767,18 +792,17 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
     buffer: Buffer.from(lines.join('\n')),
   })
   await click('View recap')
-  await click('Go to Top prompts')
+  await advanceTo(page, 'Top prompts')
   await expect(page.locator('body')).not.toContainText(privateMarker)
   await expect(page.getByRole('button', { name: 'Show prompt text' })).toBeInViewport()
   await click('Show prompt text')
   await expect(page.locator('.snippet').nth(1)).toContainText(privateMarker)
   await expect(page.locator('body')).not.toContainText('do-not-display')
-  await expect(page.locator('.advance')).toBeInViewport()
   await page.locator('button.promptRow').first().click()
   await expect(page.getByRole('status')).toHaveText('Your pick ranked #3')
   await expect(page.locator('.promptAmount').first()).toHaveText('440 tokens')
-  await click('Next')
-  await click('Back')
+  await clickSide(page, 'right')
+  await clickSide(page, 'left')
   await expect(page.locator('body')).not.toContainText(privateMarker)
   await click('Show prompt text')
   await click('Share recap')
@@ -804,11 +828,15 @@ test('a summary shows counts without excerpts or a quiz, and missing rankings om
     await click('View recap')
   }
   await load(summary)
-  await expect(page.getByRole('button', { name: 'Go to Runtime' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Go to Top prompts' })).toHaveCount(0)
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '7')
+  await advanceTo(page, 'Peak hour')
+  await clickSide(page, 'right')
+  await expectChapter(page, 'Agents')
+  await clickSide(page, 'right')
+  await expectChapter(page, 'Models')
   await click('Close story')
   await load({ ...summary, topPrompts: [{ day: '2025-03-08', model: 'gpt-5.4', tokens: 155 }] })
-  await click('Go to Top prompts')
+  await advanceTo(page, 'Top prompts')
   await expect(page.getByRole('heading')).toHaveText('Your top prompt')
   await expect(page.locator('.promptAmount')).toHaveText('155 tokens')
   await expect(page.getByRole('button', { name: 'Show prompt text' })).toHaveCount(0)
@@ -828,17 +856,17 @@ test('agent hours build separately and become eight-hour days, including a parti
     summaryFile({ ...summary, runtime: { mainMs: 10 * 3600000, subagentMs: 2 * 3600000 } }),
   )
   await click('View recap')
-  await click('Go to Runtime')
+  await advanceTo(page, 'Runtime')
   await expect(page.getByRole('heading')).toHaveText('1.5 workdays')
   await expect(page.locator('.runtimeChart dd')).toHaveText(['10h 00m', '2h 00m'])
   await expect(page.locator('.runtimeNote')).toHaveCount(0)
   await expect(page.locator('.runtime .chapterTitle p')).toHaveText('12h 00m · 8 hours a day')
   await expect(page.locator('.emptyDay')).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeInViewport()
+  await expect(page.locator('.runtimeChart dd').last()).toBeInViewport()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await click('Go to Agents')
+  await clickSide(page, 'left')
   await expect(page.locator('.routes')).toBeVisible()
-  await click('Go to Runtime')
+  await page.keyboard.press('ArrowRight')
   const h = page.locator('.runtime h2')
   await expect(h).toHaveText('12h 00m')
   await expect(h).toHaveText('1.5 workdays')
@@ -880,7 +908,7 @@ test('keeps explanations in help and the file picker', async ({ page }) => {
   await expect(page.locator('.hero')).toHaveText('Your year in Codex Open sessions View example', {
     useInnerText: true,
   })
-  await page.getByRole('button', { name: 'How it works', exact: true }).click()
+  await page.getByRole('button', { name: 'Scroll to how it works', exact: true }).click()
   await expect(page.locator('.guideSteps i')).toHaveCSS('animation-name', 'none')
   await page.getByRole('button', { name: 'FAQ' }).click()
   const help = page.getByRole('dialog')
@@ -890,7 +918,7 @@ test('keeps explanations in help and the file picker', async ({ page }) => {
   await expect(help.getByText('Files stay local')).toBeVisible()
   await help.getByRole('button', { name: 'View example' }).click()
   await expect(page.locator('.chapterTitle p')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Go to Streak' }).click()
+  await advanceTo(page, 'Streak')
   await expect(page.locator('.chapterTitle p')).toHaveCount(0)
   await expect(page.locator('.calendarHint')).toHaveText('Jan 12 – Jan 27')
 })
@@ -911,10 +939,7 @@ test('landing keys preview the selected example year and return focus to the sam
     await key.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByText('Example · 2025')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Go to ' + chapter })).toHaveAttribute(
-      'aria-current',
-      'step',
-    )
+    await expectChapter(page, chapter)
     await page.keyboard.press('Escape')
     await expect(key).toBeFocused()
   }
@@ -944,4 +969,129 @@ test.describe('mobile landing', () => {
     await p.getByRole('button', { name: 'Start your recap' }).tap()
     await expect(p.getByRole('dialog', { name: 'Open sessions' })).toBeVisible()
   })
+})
+
+test.describe('touch recap', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  test('both halves work over charts and around questions without hijacking answers', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(page.locator('.intro header button')).toHaveCount(2)
+    await button('View example').tap()
+    await page.touchscreen.tap(7, 823)
+    await expectChapter(page, 'Prompts')
+    await page.touchscreen.tap(258, 435)
+    await expectChapter(page, 'Streak')
+    await page.touchscreen.tap(140, 190)
+    await expectChapter(page, 'Prompts')
+    await page.touchscreen.tap(384, 180)
+    await page.touchscreen.tap(310, 805)
+    await expectChapter(page, 'Peak month')
+    await page.touchscreen.tap(366, 727)
+    await expect(button('January')).toBeVisible()
+    await page.touchscreen.tap(47, 740)
+    await expectChapter(page, 'Streak')
+    await page.touchscreen.tap(247, 15)
+    await button('January').tap()
+    await expect(page.locator('.calendarHint')).toHaveText('You got it')
+    await expectChapter(page, 'Peak month')
+    await page.touchscreen.tap(270, 460)
+    await expectChapter(page, 'Peak hour')
+    await button('Share recap').tap()
+    await expect(button('Save image')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.lastRow')).toBeInViewport({ ratio: 1 })
+    await button('Blue').tap()
+    await button('Back to recap').tap()
+    await expectChapter(page, 'Peak hour')
+    await button('Share recap').tap()
+    await expect(button('Blue')).toHaveAttribute('aria-pressed', 'true')
+    await button('Replay').tap()
+    await expectChapter(page, 'Prompts')
+  })
+
+  test('swiping the share preview changes layout and Share can copy a link', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto('/')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await button('View example').tap()
+    await button('Share recap').tap()
+    await expect(button('Keys')).toHaveAttribute('aria-pressed', 'true')
+    const client = await context.newCDPSession(page)
+    for (const [type, x] of [
+      ['touchStart', 260],
+      ['touchMove', 200],
+      ['touchMove', 105],
+      ['touchEnd', 0],
+    ] as const) {
+      await client.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: 320 }] : [] })
+    }
+    await expect(button('Type')).toHaveAttribute('aria-pressed', 'true')
+    await button('Black').tap()
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }).share)
+    await button('Share').tap()
+    await expect(page.getByRole('status')).toHaveText('Link copied')
+    const fragment = new URL(await page.evaluate(() => navigator.clipboard.readText())).hash
+    expect(JSON.parse(Buffer.from(fragment.slice(6), 'base64url').toString()).slice(-4)).toEqual([
+      4, 1, 1, 1,
+    ])
+    const pixel = await page
+      .locator('.current canvas')
+      .evaluate((el: HTMLCanvasElement) =>
+        Array.from(el.getContext('2d')!.getImageData(3, 3, 1, 1).data),
+      )
+    expect(pixel).toEqual([22, 23, 25, 255])
+  })
+})
+
+test('a palette sweep paints upward while native sharing gets the completed PNG', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install({ time: today })
+  await page.goto('/')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('View example')
+  await click('Share recap')
+  const preview = page.locator('.current canvas')
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: () => true },
+      share: {
+        value: async ({ files }: ShareData) => {
+          const image = await createImageBitmap(files![0])
+          const c = document.createElement('canvas').getContext('2d')!
+          c.drawImage(image, 0, 0)
+          document.body.dataset.sharePixel = Array.from(c.getImageData(5, 5, 1, 1).data).join(',')
+          image.close()
+        },
+      },
+    })
+  })
+  const samples = () =>
+    preview.evaluate((canvas: HTMLCanvasElement) => {
+      const c = canvas.getContext('2d')!
+      return [5, canvas.height - 5].map((y) =>
+        Array.from(c.getImageData(canvas.width / 2, y, 1, 1).data),
+      )
+    })
+  const white = [255, 255, 255, 255],
+    blue = [15, 104, 231, 255],
+    slate = [37, 49, 72, 255]
+  await page.clock.pauseAt(new Date(today.getTime() + 60000))
+  await click('Blue')
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await page.clock.runFor(160)
+  expect(await samples()).toEqual([white, blue])
+  await click('Share')
+  await expect(page.locator('body')).toHaveAttribute('data-share-pixel', blue.join(','))
+  await click('Slate')
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await page.clock.runFor(610)
+  expect(await samples()).toEqual([slate, slate])
 })

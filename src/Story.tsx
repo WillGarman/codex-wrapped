@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Timeline, hour, months, type Quiz } from './Timeline'
-import { X, Share } from 'lucide-react'
+import { ArrowRight, X, Share } from 'lucide-react'
 import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
 import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
 import { RuntimeChapter } from './RuntimeChapter'
-import { StepControls } from './StepControls'
 import './story.css'
 
 const chapters = [
@@ -19,12 +18,12 @@ const chapters = [
   'Agents',
   'Runtime',
   'Models',
-  'Summary',
 ] as const
 type Chapter = (typeof chapters)[number]
 export type StoryPosition = {
   chapter: Chapter
-  answers: Partial<Record<Chapter, string | null>>
+  total: number
+  answers: Partial<Record<Chapter, string>>
 }
 const fmt = (n: number) => n.toLocaleString('en-US')
 const plural = (n: number, label: string) => label + (n === 1 ? '' : 's')
@@ -269,30 +268,6 @@ function Page({
           : '',
       chart: <Models s={s} data={data} quiz={quiz} />,
     },
-    Summary: {
-      value: s.year.toString(),
-      title: 'in Codex',
-      desc: '',
-      chart: (
-        <dl className="totals">
-          {[
-            ['Prompts', s.prompts],
-            ['Sessions', s.sessions],
-            ['Active days', d.activeDays],
-            ['Longest streak', count(d.streak, 'day')],
-            ['Tool calls', s.tools],
-            stats ? ['Subagents spawned', stats.spawned] : ['Agent calls', s.agents],
-            ['Projects', s.projects],
-            ['Tokens', s.tokens],
-          ].map(([key, value]) => (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd>{typeof value === 'number' ? fmt(value) : (value ?? '—')}</dd>
-            </div>
-          ))}
-        </dl>
-      ),
-    },
   }[chapter]
   const val =
     typeof content.value === 'string'
@@ -335,6 +310,30 @@ function Page({
     </article>
   )
 }
+export function Progress({
+  chapter,
+  step,
+  total,
+}: {
+  chapter: string
+  step: number
+  total: number
+}) {
+  return (
+    <div
+      role="progressbar"
+      aria-label="Recap progress"
+      aria-valuemin={1}
+      aria-valuenow={step}
+      aria-valuemax={total}
+      aria-valuetext={chapter + ', ' + step + ' of ' + total}
+    >
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={i < step ? 'filled' : undefined} />
+      ))}
+    </div>
+  )
+}
 export function Story({
   s,
   isDemo,
@@ -361,22 +360,22 @@ export function Story({
   const [answers, setAnswers] = useState<StoryPosition['answers']>(position?.answers ?? {})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
   const transition = useRef<ViewTransition | null>(null)
-  const reveal = useRef<(() => void) | null>(null)
-  const quiz = { asking, guess: answers[chapter], answer, reveal }
-  const last = idx === names.length - 1
-  function answer(choice: string | null) {
+  const quiz = { asking, guess: answers[chapter], answer }
+  function answer(choice: string) {
     if (!asking) return
     setAnswers((a) => ({ ...a, [chapter]: choice }))
   }
   function openShare() {
-    share({ chapter, answers })
+    share({ chapter, answers, total: names.length + 1 })
   }
-  function go(n: number) {
+  function move(direction: -1 | 1) {
+    if (direction === 1 && asking) return
+    const n = idx + direction
     if (n >= names.length) {
       openShare()
       return
     }
-    if (n === idx || n < 0) return
+    if (n < 0) return
     const connected =
       (idx <= 1 && n <= 1) ||
       (idx === 2 && n === 3 && !asking) ||
@@ -400,23 +399,44 @@ export function Story({
       })
     }
   }
-  function next() {
-    if (!asking) go(idx + 1)
-    else if (reveal.current) reveal.current()
-    else answer(null)
+  function tap(event: MouseEvent<HTMLElement>) {
+    // Delegate taps so charts still receive hover and touch events.
+    if (
+      (event.target as Element).closest('button, a') ||
+      window.getSelection()?.isCollapsed === false
+    )
+      return
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    move(event.clientX < left + width / 2 ? -1 : 1)
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
       if (e.key === 'Escape') close()
-      if (e.key === 'ArrowLeft') go(idx - 1)
-      if (e.key === 'ArrowRight') next()
+      if (e.key === 'ArrowLeft') move(-1)
+      if (e.key === 'ArrowRight') move(1)
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   })
   return (
-    <main className="theater" tabIndex={-1} aria-label="Year in Codex">
+    <main className="theater" tabIndex={-1} aria-label="Year in Codex" onClick={tap}>
+      <div className="segments shell">
+        <Progress chapter={chapter} step={idx + 1} total={names.length + 1} />
+        {/* The two halves of the progress strip also work with a screen reader. */}
+        <button
+          aria-label={idx ? 'Previous chapter, ' + names[idx - 1] : 'Previous chapter'}
+          aria-keyshortcuts="ArrowLeft"
+          disabled={idx === 0}
+          onClick={() => move(-1)}
+        />
+        <button
+          aria-label={names[idx + 1] ? 'Next chapter, ' + names[idx + 1] : 'Open share editor'}
+          aria-keyshortcuts="ArrowRight"
+          disabled={asking}
+          onClick={() => move(1)}
+        />
+      </div>
       <header className="shell topbar">
         <div className="origin">
           <Brand onClick={close} />
@@ -456,13 +476,11 @@ export function Story({
           />
         )}
       </div>
-      <StepControls
-        labels={names}
-        index={idx}
-        select={go}
-        next={next}
-        action={last ? 'Share' : asking ? 'Show answer' : 'Next'}
-      />
+      {idx === 0 && (
+        <div className="tapHint shell" aria-hidden="true">
+          <ArrowRight size={17} />
+        </div>
+      )}
     </main>
   )
 }

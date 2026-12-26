@@ -1,6 +1,6 @@
 # Codex Wrapped
 
-[Open codexwrapped.com](https://codexwrapped.com) to turn a calendar year of local Codex activity into a story of up to nine chapters and a shareable image.
+[Open codexwrapped.com](https://codexwrapped.com) to turn a calendar year of local Codex activity into a story of up to eight chapters and a shareable image.
 
 ![Codex Wrapped sample recap](public/preview.png)
 
@@ -10,7 +10,7 @@ Choose a year and click **Open sessions**. Select the sessions folder in your Co
 
 Select a number on the landing page to preview prompts, streaks, subagents or runtime for the selected year. The blue key opens the session picker. Scroll down to **How it works** for a rotating three-part guide. The guide pauses off screen and with reduced motion, and you can select a step directly.
 
-Use **Back**, **Next**, the arrow keys or the chapter markers to move through the recap. Each card stays open after its animation. For the three optional questions, pick an answer or choose **Show answer**, then use **Next** when ready. Closing the share editor returns to the same chapter. Guesses stay in the current story and never appear in a share card.
+Tap or click the right half of the screen to advance and the left half to go back. The arrow keys work too. On a question, pick an answer to reveal the result. Each card stays open until you move on. Tapping right on the last result opens the share page. Swipe the card or choose a layout, then pick a color and format. **Share** opens the device share sheet when available and otherwise copies a link. **Save image** downloads a PNG. Going back returns to the same chapter. Guesses stay in the current story and never appear in a share card.
 
 On **Top prompts**, choose **Show prompt text** to see local excerpts. Pick A, B or C to reveal the ranking. The counts cover each prompt’s main agent turn, including cached input. Reports from the skill or command line show the ranking by date and model without excerpts. The chapter only appears with attributable usage.
 

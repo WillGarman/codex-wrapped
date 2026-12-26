@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Check, FolderOpen, CircleHelp, ArrowRight, Play } from 'lucide-react'
+import { ChevronDown, Check, FolderOpen, ArrowRight, Play } from 'lucide-react'
 import { HowItWorks } from './HowItWorks'
 import { drawKeys, keyWidth, keyHeight, keyPosition } from './keys'
 export const currentYear = new Date().getFullYear()
@@ -205,13 +205,7 @@ export function Landing({
       <div className="intro">
         <header className="topbar shell">
           <Brand onClick={() => change(currentYear)} />
-          <nav>
-            <button className="help" aria-label="How it works" onClick={showGuide}>
-              <CircleHelp size={19} />
-              <span>How it works</span>
-            </button>
-            <YearSelect year={year} change={change} />
-          </nav>
+          <YearSelect year={year} change={change} />
         </header>
         <div className="hero">
           <Keys year={year} preview={play} start={() => open('start')} />

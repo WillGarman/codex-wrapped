@@ -1,4 +1,4 @@
-import { useImperativeHandle, type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { compact } from './report'
 
 export const months = Array.from({ length: 12 }, (_, i) =>
@@ -6,10 +6,9 @@ export const months = Array.from({ length: 12 }, (_, i) =>
 )
 export const hour = (h: number) => (h % 12 || 12) + (h % 24 >= 12 ? ' PM' : ' AM')
 export type Quiz = {
-  reveal: RefObject<(() => void) | null>
   asking: boolean
-  guess?: string | null
-  answer: (choice: string | null) => void
+  guess?: string
+  answer: (choice: string) => void
 }
 
 function height(n: number, peak: number) {
@@ -44,13 +43,12 @@ export function Timeline({
   const prev = useRef<number[] | null>(null)
   const keyBounds = useRef<DOMRect[]>([])
 
-  const pick = (value: string | null) => {
+  const pick = (value: string) => {
     keyBounds.current = Array.from(columns.current!.querySelectorAll('button'), (b) =>
       b.getBoundingClientRect(),
     )
     answer(value)
   }
-  useImperativeHandle(quiz.reveal, () => () => pick(null))
   useLayoutEffect(() => {
     set(null)
     const source = prev.current

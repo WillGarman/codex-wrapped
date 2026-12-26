@@ -1,8 +1,66 @@
 .theater {
-  min-height: 100svh;
+  position: relative;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow-x: clip;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  padding-top: env(safe-area-inset-top);
+}
+.segments {
+  display: flex;
+  position: relative;
+  align-items: center;
+  height: clamp(28px, 4svh, 44px);
+  flex-shrink: 0;
+}
+.segments [role='progressbar'] {
+  position: absolute;
+  width: 100%;
+  display: flex;
+  gap: clamp(4px, 0.6vw, 9px);
+}
+.segments span {
+  flex: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: #e6e8ec;
+  transition: background-color 180ms ease;
+}
+.segments .filled {
+  background: #1674ef;
+}
+.segments button {
+  flex: 1;
+  height: 100%;
+  position: relative;
+  outline-offset: -2px;
+}
+.theater .topbar {
+  height: clamp(50px, 6.5svh, 72px);
+}
+.tapHint {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(clamp(18px, 4.4svh, 46px) + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  font: 13px var(--mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tapHint::before {
+  content: 'Tap';
+}
+@media (hover: hover) and (pointer: fine) {
+  .tapHint::before {
+    content: 'Click';
+  }
 }
 .origin,
 .shareButton {
@@ -37,7 +95,7 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 30px 0;
+  padding: 16px 0 calc(clamp(52px, 10svh, 110px) + env(safe-area-inset-bottom));
 }
 .chapter {
   width: 100%;
@@ -65,8 +123,7 @@
 .calendar,
 .timeline,
 .modelList,
-.routes,
-.totals {
+.routes {
   width: min(82%, 925px, 112svh);
   margin: clamp(34px, 7svh, 78px) auto 0;
 }
@@ -185,32 +242,6 @@
     transform: scaleX(0.01);
   }
 }
-.totals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 64px;
-  max-width: 730px;
-}
-.totals div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding: 20px 0;
-}
-.totals dt {
-  color: var(--muted);
-}
-.totals dd {
-  font-weight: 520;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.theater > .stepControls {
-  width: min(94%, 620px);
-  margin: 8px auto clamp(28px, 6vh, 76px);
-}
 @media (max-width: 750px) {
   .origin {
     gap: 9px;
@@ -246,15 +277,6 @@
   .modelList > div {
     grid-template-columns: 36% 1fr 13%;
     gap: 7px;
-  }
-  .totals {
-    display: block;
-    max-width: 420px;
-    margin-top: 22px;
-  }
-  .totals div {
-    padding: 12px 0;
-    font-size: 15px;
   }
   .chapter h2 {
     font-size: clamp(31px, 8.9vw, 57px);
@@ -418,9 +440,12 @@
   }
 }
 
-/* Keep the toolbar and progress controls in place while the scene changes. */
+/* Keep the toolbar and progress strip in place while the scene changes. */
 :root:has(.theater) {
   view-transition-name: none;
+}
+:root:has(.theater)::view-transition {
+  pointer-events: none;
 }
 ::view-transition-group(chapter) {
   animation-duration: 0.42s;
@@ -646,11 +671,8 @@
   .stage {
     padding: 8px 0;
   }
-  .totals div {
-    padding: 8px 0;
-  }
-  .theater > .stepControls {
-    margin-bottom: 18px;
+  .theater:has(.tapHint) .stage {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom));
   }
   .columns {
     margin-bottom: 55px;

@@ -1,71 +1,62 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, Download, Link2, RotateCcw, Share2, X, ArrowRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  Check,
+  Download,
+  Link2,
+  RotateCcw,
+  Share as ShareIcon,
+  X,
+  ArrowRight,
+  ArrowLeft,
+} from 'lucide-react'
 import { type Card, encodeCard } from './links'
-import { formats, layouts, paint, palettes, sizes } from './artwork'
+import { formats, layouts, palettes, sizes } from './artwork'
 import { Brand } from './Landing'
+import { CardDeck } from './CardDeck'
+import { Progress } from './Story'
 import './share.css'
+
 type Props = {
   initial: Card
-  visitor: boolean
+  stepCount?: number
   home: () => void
-  back: () => void
+  back: (card: Card) => void
   replay: () => void
   create: () => void
 }
-export function Share({ initial, visitor, home, back, replay, create }: Props) {
+export function Share({ initial, stepCount, home, back, replay, create }: Props) {
   const [card, setCard] = useState(initial)
-  const [ready, setReady] = useState(false),
-    [error, setError] = useState(false)
+  const [png, setPng] = useState<Blob | null>()
   const [note, setNote] = useState('')
   const [fallback, setFallback] = useState('')
-  const canvas = useRef<HTMLCanvasElement>(null)
   const url = window.location.origin + '/' + encodeCard(card)
-  const size = sizes[card.format]
   const filename = 'codex-wrapped-' + card.year + '.png'
-  const patch = (v: Partial<Pick<Card, 'style' | 'color' | 'format'>>) => {
-    if (!('prompts' in card)) return
-    const preview = canvas.current?.getBoundingClientRect()
-    if (preview && preview.bottom < 80)
-      canvas.current?.scrollIntoView({
-        block: 'start',
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      })
-    setReady(false)
+  const visitor = !stepCount
+  const available = layouts.slice(0, card.swarm ? layouts.length : 4)
+
+  function patch(field: 'style' | 'format' | 'color', value: number) {
+    if (visitor || !('prompts' in card) || card[field] === value) return
+    setPng(undefined)
     setNote('')
     setFallback('')
-    setCard({ ...card, ...v })
+    setCard({ ...card, [field]: value })
   }
-  useEffect(() => {
-    let alive = true
-    const work = document.createElement('canvas')
-    void paint(work, card)
-      .then(() => {
-        if (!alive || !canvas.current) return
-        const c = canvas.current
-        c.width = work.width
-        c.height = work.height
-        c.getContext('2d')!.drawImage(work, 0, 0)
-        setReady(true)
-      })
-      .catch(() => {
-        if (alive) setError(true)
-      })
-    return () => {
-      alive = false
-    }
-  }, [card])
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') back()
+      if (e.key === 'Escape') back(card)
+      if (e.altKey || e.metaKey || e.ctrlKey || e.target instanceof HTMLInputElement) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const dir = e.key === 'ArrowLeft' ? -1 : 1
+        patch('style', (card.style + available.length + dir) % available.length)
+      }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
   useEffect(() => {
     if (!note) return
-    const id = setTimeout(() => setNote(''), 3200)
+    const id = setTimeout(() => setNote(''), 2600)
     return () => clearTimeout(id)
   }, [note])
   async function copy() {
@@ -77,78 +68,68 @@ export function Share({ initial, visitor, home, back, replay, create }: Props) {
     }
   }
   function download() {
+    if (!png) return
     const a = document.createElement('a')
-    a.href = canvas.current!.toDataURL('image/png')
+    const href = URL.createObjectURL(png)
+    a.href = href
     a.download = filename
     a.click()
-    setNote('PNG ready')
+    setTimeout(() => URL.revokeObjectURL(href), 30000)
   }
   async function share() {
+    if (!navigator.share) return copy()
+    const title = 'Codex Wrapped ' + card.year
     try {
-      const blob = await new Promise<Blob | null>((done) =>
-        canvas.current!.toBlob(done, 'image/png'),
-      )
-      if (blob) {
-        const files = [new File([blob], filename, { type: 'image/png' })]
-        if (navigator.canShare?.({ files })) {
-          await navigator.share({ files, title: 'Codex Wrapped ' + card.year })
-          return
-        }
-      }
-      await navigator.share({ title: 'Codex Wrapped ' + card.year, url })
+      const files = png && [new File([png], filename, { type: 'image/png' })]
+      if (files && navigator.canShare?.({ files })) await navigator.share({ files, title })
+      else await navigator.share({ url, title })
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setNote('Try Copy link or Download PNG.')
+      if ((e as Error).name !== 'AbortError') setNote('Try Copy link or Save image.')
     }
   }
+
   return (
-    <div className="sharing">
+    <div className={visitor ? 'sharing visitor' : 'sharing'}>
+      {stepCount && (
+        <div className="segments shell">
+          <Progress chapter="Share" step={stepCount} total={stepCount} />
+        </div>
+      )}
       <header className="topbar shell">
-        <Brand onClick={home} />
-        <button className="round" aria-label="Close share card" onClick={back}>
-          <X size={19} />
-        </button>
+        {visitor ? (
+          <>
+            <Brand onClick={home} />
+            <button className="round" aria-label="Close share card" onClick={home}>
+              <X size={19} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="backToStory" aria-label="Back to recap" onClick={() => back(card)}>
+              <ArrowLeft size={17} /> Back
+            </button>
+            <div className="formatChoice" role="group" aria-label="Format">
+              {formats.map((name, i) => (
+                <button
+                  key={name}
+                  aria-pressed={card.format === i}
+                  onClick={() => patch('format', i)}
+                >
+                  <i style={{ aspectRatio: String(sizes[i][0] / sizes[i][1]) }} />
+                  {name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </header>
       <main className="editor shell" tabIndex={-1} aria-label="Share card">
-        <div className={'canvasHolder fmt-' + formats[card.format].toLowerCase()}>
-          {error ? (
-            <p role="alert">The image didn’t load. Reload the page to try again.</p>
-          ) : (
-            <canvas
-              ref={canvas}
-              aria-label={
-                card.style === 4 && card.swarm
-                  ? [
-                      card.swarm.spawned + ' subagents spawned',
-                      (card.swarm.maxInSession ?? 'unknown') + ' most in one session',
-                      (card.swarm.peakParallel ?? 'unknown') + ' most at once',
-                      (card.swarm.mainTokens ?? 'unrecorded') + ' main agent tokens',
-                      (card.swarm.subagentTokens ?? 'unrecorded') + ' subagent tokens',
-                      ...(card.swarm.otherTokens === null
-                        ? []
-                        : [card.swarm.otherTokens + ' other tokens']),
-                    ].join(', ')
-                  : 'prompts' in card
-                    ? card.prompts +
-                      ' prompts, ' +
-                      card.sessions +
-                      ' sessions, ' +
-                      card.activeDays +
-                      ' active days, ' +
-                      card.streak +
-                      ' day streak, ' +
-                      card.agents +
-                      ' agent calls, ' +
-                      card.tools +
-                      ' tool calls, ' +
-                      (card.tokens ?? 'unrecorded') +
-                      ' tokens'
-                    : undefined
-              }
-              role="img"
-              style={{ aspectRatio: size[0] + '/' + size[1] }}
-            />
-          )}
-        </div>
+        <CardDeck
+          card={card}
+          count={visitor ? 0 : available.length}
+          select={(style) => patch('style', style)}
+          ready={setPng}
+        />
         <div className="options">
           <h2>{visitor ? 'A year in Codex' : 'Share your recap'}</h2>
           {visitor ? (
@@ -160,62 +141,54 @@ export function Share({ initial, visitor, home, back, replay, create }: Props) {
             </>
           ) : (
             <>
-              <div className="field">
-                <h3>Layout</h3>
-                <div className="choice">
-                  {layouts.slice(0, card.swarm ? layouts.length : 4).map((name, i) => (
-                    <button
-                      key={name}
-                      aria-pressed={card.style === i}
-                      onClick={() => patch({ style: i })}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
+              <div className="layoutChoice" role="group" aria-label="Layout">
+                {available.map((name, i) => (
+                  <button
+                    key={name}
+                    aria-label={name}
+                    aria-pressed={card.style === i}
+                    onClick={() => patch('style', i)}
+                  >
+                    <span>{name}</span>
+                  </button>
+                ))}
               </div>
-              <div className="field">
-                <h3>Color</h3>
-                <div className="choices">
-                  {palettes.map(([name, c, fg], i) => (
-                    <button
-                      key={name}
-                      aria-label={name}
-                      style={{ background: c, color: fg }}
-                      aria-pressed={card.color === i}
-                      onClick={() => patch({ color: i })}
-                    >
+              <div className="layoutName" aria-live="polite">
+                {layouts[card.style]}
+              </div>
+              <div className="colors" role="group" aria-label="Color">
+                {palettes.map(([name, c, fg], i) => (
+                  <button
+                    key={name}
+                    aria-label={name}
+                    aria-pressed={card.color === i}
+                    onClick={() => patch('color', i)}
+                  >
+                    <span style={{ background: c, color: fg }}>
                       {card.color === i && <Check size={17} strokeWidth={3} />}
-                    </button>
-                  ))}
-                </div>
+                    </span>
+                  </button>
+                ))}
               </div>
-              <div className="field">
-                <h3>Format</h3>
-                <div className="choice">
-                  {formats.map((name, i) => (
-                    <button
-                      key={name}
-                      aria-pressed={card.format === i}
-                      onClick={() => patch({ format: i })}
-                    >
-                      <i style={{ aspectRatio: String(sizes[i][0] / sizes[i][1]) }} />
-                      {name}
-                    </button>
-                  ))}
-                </div>
+              <div className="actions" aria-busy={png === undefined}>
+                <button className="primary" onClick={share} disabled={png === undefined}>
+                  <ShareIcon size={17} /> Share
+                </button>
+                <button className="secondary" onClick={download} disabled={!png}>
+                  <Download size={17} />
+                  Save image
+                </button>
               </div>
-              <div className="actions">
-                <button className="primary" onClick={download} disabled={!ready}>
-                  <Download size={18} />
-                  Download PNG
+              <div className="lastRow">
+                <button onClick={replay}>
+                  <RotateCcw size={15} /> Replay
                 </button>
-                <button className="outline" onClick={copy}>
-                  {note === 'Link copied' ? <Check size={17} /> : <Link2 size={17} />}Copy link
+                <button onClick={copy}>
+                  {note === 'Link copied' ? <Check size={15} /> : <Link2 size={15} />}Copy link
                 </button>
-                {typeof navigator.share === 'function' && (
-                  <button className="round" aria-label="Share" onClick={share} disabled={!ready}>
-                    <Share2 size={18} />
+                {card.demo && (
+                  <button onClick={create}>
+                    Open sessions <ArrowRight size={15} />
                   </button>
                 )}
               </div>
@@ -229,21 +202,12 @@ export function Share({ initial, visitor, home, back, replay, create }: Props) {
                   autoFocus
                 />
               )}
-              <p className="privacyNote" role="status">
-                {note || 'Anyone with the link can see your totals.'}
-              </p>
-              <div className="lastRow">
-                <button onClick={replay}>
-                  <RotateCcw size={15} /> Replay
-                </button>
-                {card.demo && (
-                  <button onClick={create}>
-                    Open sessions <ArrowRight size={16} />
-                  </button>
-                )}
+              <div role="status" className="shareNotice">
+                {note}
               </div>
             </>
           )}
+          {png === null && <p role="alert">The image didn’t load. Reload the page to try again.</p>}
         </div>
       </main>
     </div>

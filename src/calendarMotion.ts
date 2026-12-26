@@ -191,7 +191,7 @@ export function animateCalendar({
   const run = days.filter((cell) => cell.rank >= 0)
   const length = run.length
   const timing = streakTiming(length)
-  // If Next was pressed mid-intro, finish pulling back first. The first day
+  // If the reader advances mid-intro, finish pulling back first. The first day
   // of the streak may still be far outside the magnified viewBox.
   const rewind = streak && state.zoom > 1 ? 440 : 0
   const before = { ...state, poses: state.poses.slice() }

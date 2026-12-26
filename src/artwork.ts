@@ -15,17 +15,18 @@ export const sizes = [
   [1080, 1920],
   [1600, 900],
 ] as const
-export async function paint(canvas: HTMLCanvasElement, data: Card) {
+export async function paint(canvas: HTMLCanvasElement, data: Card, resolution = 1) {
   await Promise.all(['440', '510', '560'].map((w) => document.fonts.load(w + ' 58px Inter')))
   const [w, h] = sizes[data.format],
     portrait = data.format === 1,
     wide = data.format === 2
   const [, bg, ink, accent] = palettes[data.color],
     style = data.style
-  canvas.width = w
-  canvas.height = h
+  canvas.width = Math.round(w * resolution)
+  canvas.height = Math.round(h * resolution)
   const c = canvas.getContext('2d')!,
     pad = wide ? 80 : 70
+  c.scale(resolution, resolution)
   function label(
     str: string,
     x: number,

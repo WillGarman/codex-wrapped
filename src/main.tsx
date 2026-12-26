@@ -14,6 +14,7 @@ type Recap = {
   excerpts?: string[]
   startAt?: PreviewChapter
   position?: StoryPosition
+  lastCard?: Card
 }
 function cardFor({ data, demo }: Recap, showAgents = false): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
@@ -30,7 +31,7 @@ function cardFor({ data, demo }: Recap, showAgents = false): Card {
     color: 0,
     swarm: data.swarm,
     style: showAgents && data.swarm ? 4 : 0,
-    format: 0,
+    format: matchMedia('(max-width: 780px) and (min-height: 720px)').matches ? 1 : 0,
     demo,
   }
 }
@@ -155,16 +156,17 @@ function App() {
       <Share
         key={location.hash}
         initial={card}
-        visitor={!recap}
+        stepCount={recap?.position?.total}
         home={home}
-        back={() => {
+        back={(lastCard) => {
           if (!recap) return home()
+          setRecap({ ...recap, lastCard })
           setCard(null)
           window.scrollTo(0, 0)
         }}
         replay={() => {
           if (!recap) return
-          setRecap({ ...recap, startAt: undefined, position: undefined })
+          setRecap({ ...recap, startAt: undefined, position: undefined, lastCard: undefined })
           setCard(null)
           window.scrollTo(0, 0)
         }}
@@ -182,7 +184,11 @@ function App() {
         position={recap.position}
         share={(position) => {
           setRecap({ ...recap, position })
-          setCard(cardFor(recap, position.chapter === 'Agents'))
+          setCard(
+            recap.lastCard && recap.position?.chapter === position.chapter
+              ? recap.lastCard
+              : cardFor(recap, position.chapter === 'Agents'),
+          )
           window.scrollTo(0, 0)
         }}
       />

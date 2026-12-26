@@ -1,4 +1,4 @@
-import { useImperativeHandle, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import type { Quiz } from './Timeline'
 import type { PromptRank } from './report'
@@ -37,13 +37,12 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
   const pickedRank = selected === null ? null : rankOf(selected)
   const best = rows[0].tokens
 
-  function pick(id: string | null) {
+  function pick(id: string) {
     if (!asking) return
     for (const row of list.current!.children)
       previous.current.set(row.id, row.getBoundingClientRect().top)
     answer(id)
   }
-  useImperativeHandle(quiz.reveal, () => () => pick(null))
   useEffect(() => {
     if (!asking) return
     const key = (e: KeyboardEvent) => {
