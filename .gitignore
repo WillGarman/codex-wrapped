@@ -13,3 +13,5 @@ artifacts/
 public/wrap.mjs
 public/codex-wrapped.zip
 *.jsonl
+
+server/bundle.mjs

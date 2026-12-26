@@ -322,6 +322,10 @@ test('exports and opens the shared card without exposing detailed history', asyn
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
+  const previews: string[] = []
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/share/')) previews.push(r.url())
+  })
   await page.getByRole('button', { name: 'View example' }).click()
   await page.getByRole('button', { name: 'Share recap' }).click()
   await page.getByRole('button', { name: 'Grid' }).click()
@@ -342,16 +346,26 @@ test('exports and opens the shared card without exposing detailed history', asyn
   const link = new URL(url)
   expect(link.origin).toBe(origin)
   expect(link.search).toBe('')
-  expect(link.hash).toMatch(/^#card=[A-Za-z0-9_-]{1,250}$/)
-  const payload = JSON.parse(Buffer.from(link.hash.split('=')[1], 'base64url').toString('utf8'))
+  expect(link.hash).toBe('')
+  expect(link.pathname).toMatch(/^\/share\/[A-Za-z0-9_-]{1,250}$/)
+  const payload = JSON.parse(Buffer.from(link.pathname.slice(7), 'base64url').toString('utf8'))
   expect(payload.every(Number.isSafeInteger)).toBe(true)
   expect(payload[0]).toBe(2)
   expect(payload).toHaveLength(13)
+  expect(previews).toEqual([])
   const visitor = await context.newPage()
   await visitor.goto(url)
   await expect(visitor.getByRole('heading', { name: 'A year in Codex' })).toBeVisible()
   await expect(visitor.locator('script[data-sdkn]')).toHaveCount(0)
   await expect(visitor.locator('canvas')).toHaveAttribute('height', '1920')
+  await expect(visitor.locator('meta[property="og:image"]')).toHaveAttribute(
+    'content',
+    url + '/card.png',
+  )
+  await expect(visitor.locator('meta[name="twitter:image"]')).toHaveAttribute(
+    'content',
+    url + '/x.png',
+  )
   await visitor.getByRole('button', { name: 'Open sessions' }).click()
   await expect(visitor.getByRole('dialog')).toBeVisible()
   await selectFile(visitor, 'Import summary JSON', summaryFile())
@@ -360,7 +374,7 @@ test('exports and opens the shared card without exposing detailed history', asyn
   await expect(visitor.getByRole('table')).toContainText('Example · 2026')
   await visitor.getByRole('button', { name: 'View recap' }).click()
   await expect(visitor.getByRole('heading', { name: /prompts/i })).toBeVisible()
-  expect(new URL(visitor.url()).hash).toBe('')
+  expect(visitor.url()).toBe(origin + '/')
 })
 
 test('Escape dismisses only the open year selector before the import dialog', async ({ page }) => {
@@ -436,7 +450,7 @@ test('shares confirmed agents, compares only those metrics and preserves missing
   await page.getByRole('button', { name: 'Copy link' }).click()
   await expect(page.getByRole('status')).toHaveText('Link copied')
   const url = await page.evaluate(() => navigator.clipboard.readText())
-  expect(JSON.parse(Buffer.from(new URL(url).hash.slice(6), 'base64url').toString())).toEqual([
+  expect(JSON.parse(Buffer.from(new URL(url).pathname.slice(7), 'base64url').toString())).toEqual([
     3, 2025, 17, 4, 3, 310, 570, 20, 0, 0, 0,
   ])
   const visitor = await context.newPage()
@@ -810,7 +824,7 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
   await click('Copy link')
   await expect(page.getByRole('status')).toHaveText('Link copied')
   const url = await page.evaluate(() => navigator.clipboard.readText())
-  const data = JSON.parse(Buffer.from(new URL(url).hash.slice(6), 'base64url').toString())
+  const data = JSON.parse(Buffer.from(new URL(url).pathname.slice(7), 'base64url').toString())
   expect(data).toHaveLength(13)
   expect(data.every(Number.isSafeInteger)).toBe(true)
   expect(data).not.toContain(440)
@@ -1035,8 +1049,8 @@ test.describe('touch recap', () => {
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }).share)
     await button('Share').tap()
     await expect(page.getByRole('status')).toHaveText('Link copied')
-    const fragment = new URL(await page.evaluate(() => navigator.clipboard.readText())).hash
-    expect(JSON.parse(Buffer.from(fragment.slice(6), 'base64url').toString()).slice(-4)).toEqual([
+    const path = new URL(await page.evaluate(() => navigator.clipboard.readText())).pathname
+    expect(JSON.parse(Buffer.from(path.slice(7), 'base64url').toString()).slice(-4)).toEqual([
       4, 1, 1, 1,
     ])
     const pixel = await page
@@ -1094,4 +1108,51 @@ test('a palette sweep paints upward while native sharing gets the completed PNG'
   await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
   await page.clock.runFor(610)
   expect(await samples()).toEqual([slate, slate])
+})
+
+test('old card fragments remain local and open without requesting a social preview', async ({
+  page,
+}) => {
+  const token = Buffer.from(
+    JSON.stringify([2, 2025, 1200, 42, 3300, 300, 200, 27, 123456789, 4, 3, 0, 0]),
+  ).toString('base64url')
+  const shared: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes(token) || r.url().includes('/share/')) shared.push(r.url())
+  })
+  await page.goto('/#card=' + token)
+  await expect(page.getByRole('heading', { name: 'A year in Codex' })).toBeVisible()
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', /1200 prompts/)
+  await expect(page.locator('script[data-sdkn]')).toHaveCount(0)
+  expect(shared).toEqual([])
+  await page.getByRole('button', { name: 'Close share card' }).click()
+  expect(page.url()).toBe(origin + '/')
+})
+
+test('a preview client receives the card HTML and both images without running the app', async ({
+  request,
+}) => {
+  const token = Buffer.from(
+    JSON.stringify([2, 2026, 1534, 104, 3421, 215, 118, 15, 11001100, 2, 0, 1, 0]),
+  ).toString('base64url')
+  const path = '/share/' + token
+  const res = await request.get(path + '?utm_source=example')
+  expect(res.status()).toBe(200)
+  const markup = await res.text()
+  expect(markup).toContain('1,534 prompts')
+  expect(markup).not.toContain('utm_source')
+  expect(markup).not.toContain('/preview.png')
+  expect(markup).toContain('property="og:url" content="' + origin + path + '"')
+  for (const [name, src, w, h] of [
+    ['og:image', 'card.png', 1080, 1920],
+    ['twitter:image', 'x.png', 1800, 900],
+  ] as const) {
+    const url = origin + path + '/' + src
+    expect(markup).toContain('"' + name + '" content="' + url + '"')
+    const image = await request.get(url)
+    expect(image.headers()['content-type']).toMatch(/^image\/png/)
+    const bytes = await image.body()
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([w, h])
+  }
+  expect((await request.get('/share/invalid-card')).status()).toBe(404)
 })

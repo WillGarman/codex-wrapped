@@ -29,7 +29,7 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
   const [png, setPng] = useState<Blob | null>()
   const [note, setNote] = useState('')
   const [fallback, setFallback] = useState('')
-  const url = window.location.origin + '/' + encodeCard(card)
+  const url = window.location.origin + encodeCard(card)
   const filename = 'codex-wrapped-' + card.year + '.png'
   const visitor = !stepCount
   const available = layouts.slice(0, card.swarm ? layouts.length : 4)

@@ -292,8 +292,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           </p>
           <h3>Sharing</h3>
           <p>
-            Anyone with the link can read the exact totals. Links exclude prompt text, file paths,
-            account details and daily history.
+            Anyone with a card link can read its exact totals. When a person or app opens the link,
+            Vercel uses those totals to draw the preview. Vercel may log the URL and apps may cache
+            the image. We don’t save cards or include prompts, paths or account details.
           </p>
         </div>
         <button className="primary fill" onClick={close}>

@@ -8,13 +8,14 @@ const card = {
   color: 4, style: 3, format: 2, demo: false
 };
 
-test('share fragments round trip all allowed personas and optional tokens', () => {
+test('share paths round trip all allowed personas and optional tokens', () => {
   for (const persona of CARD_PERSONAS) {
     for (const tokens of [null, 0, Number.MAX_SAFE_INTEGER]) {
       const input = { ...card, persona, tokens, demo: true };
-      const hash = encodeCard(input);
-      assert.match(hash, /^#card=[A-Za-z0-9_-]+$/);
-      assert.deepEqual(decodeCard(hash), input);
+      const path = encodeCard(input);
+      assert.match(path, /^\/share\/[A-Za-z0-9_-]+$/);
+      assert.deepEqual(decodeCard('#card=' + path.slice(7)), input);
+      assert.deepEqual(decodeCard(path), input);
     }
   }
 });
@@ -33,13 +34,15 @@ test('invalid values and untrusted fragments are rejected', () => {
     raw([1, 2024, 1200, 42, 3300, 300, 200, 27, -1, 0, 4, 3, 2, 2]),
     raw([1, 2024, '1200', 42, 3300, 300, 200, 27, -1, 0, 4, 3, 2, 0])
   ]) assert.equal(decodeCard(hash), null);
-  assert.equal(decodeCard(encodeCard(card) + '='), null);
+  for (const invalid of ['/share/', '/share/xxx', '/share/' + 'a'.repeat(251), encodeCard(card) + '=', encodeCard(card) + '/other']) {
+    assert.equal(decodeCard(invalid), null)
+  }
 });
 
 test('new summaries omit persona data and older cards still decode', () => {
   const {persona, ...current}=card
   const data=encodeCard(current)
-  const payload=JSON.parse(Buffer.from(data.slice(6),'base64url').toString('utf8'))
+  const payload=JSON.parse(Buffer.from(data.slice(7),'base64url').toString('utf8'))
   assert.deepEqual(payload,[2,2024,1200,42,3300,300,200,27,123456789,4,3,2,0])
   assert.deepEqual(decodeCard(data),current)
   const old=[1,2024,1200,42,3300,300,200,27,123456789,0,4,3,2,0]
@@ -52,10 +55,10 @@ test('new summaries omit persona data and older cards still decode', () => {
 test('the Agents layout shares only the displayed aggregates, with no hidden recap fields', () => {
   const swarm = { spawned: 18, maxInSession: 7, peakParallel: null, mainTokens: 450, subagentTokens: 555, otherTokens: null };
   const input = { ...card, swarm, style: 4 };
-  const hash = encodeCard(input);
-  const payload = JSON.parse(Buffer.from(hash.slice(6), 'base64url').toString('utf8'));
+  const path = encodeCard(input);
+  const payload = JSON.parse(Buffer.from(path.slice(7), 'base64url').toString('utf8'));
   assert.deepEqual(payload, [3, 2024, 18, 7, -1, 450, 555, -1, 4, 2, 0]);
-  assert.deepEqual(decodeCard(hash), { year: 2024, swarm, style: 4, color: 4, format: 2, demo: false });
+  assert.deepEqual(decodeCard(path), { year: 2024, swarm, style: 4, color: 4, format: 2, demo: false });
   assert.equal(encodeCard({ ...card, swarm }), encodeCard(card));
   for (const [i,n] of [[2,-1],[3,19],[4,-2],[5,Number.MAX_SAFE_INTEGER],[8,7],[9,3],[10,2]]) {
     const invalid = [...payload];

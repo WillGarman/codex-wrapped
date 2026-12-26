@@ -15,7 +15,7 @@ const steps = [
   },
   {
     title: 'Share just the stats',
-    text: 'Save an image or copy a link. Both leave out your prompt text, file paths and account details.',
+    text: 'Images save locally. Links let apps preview your card’s totals. Your prompt text and file paths stay private.',
   },
 ]
 

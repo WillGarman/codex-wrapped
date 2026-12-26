@@ -65,12 +65,14 @@ function valid(card: Card): boolean {
   )
 }
 
-/** Versioned, fixed-position integers only; the fragment never contains report details. */
+export const sharePrefix = '/share/'
+
+/** Share only versioned, fixed-position integers. */
 export function encodeCard(card: Card): string {
   if (!valid(card)) throw new Error('Invalid share card.')
   if (card.style === 4 && card.swarm) {
     const s = card.swarm
-    return fragment([
+    return sharePath([
       3,
       card.year,
       s.spawned,
@@ -85,7 +87,7 @@ export function encodeCard(card: Card): string {
     ])
   }
   if (!('prompts' in card)) throw new Error('Invalid share card.')
-  return fragment([
+  return sharePath([
     card.persona === undefined ? 2 : 1,
     card.year,
     card.prompts,
@@ -103,18 +105,20 @@ export function encodeCard(card: Card): string {
   ])
 }
 
-function fragment(data: number[]) {
+function sharePath(data: number[]) {
   return (
-    '#card=' + btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    sharePrefix +
+    btoa(JSON.stringify(data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   )
 }
 
-/** Reject malformed, oversized, noncanonical, and unsupported fragments. */
-export function decodeCard(hash: string): Card | null {
-  if (typeof hash !== 'string' || hash.length > 256 || !/^#card=[A-Za-z0-9_-]+$/.test(hash))
-    return null
+/** Keep old fragments readable locally, without redirecting them to the server. */
+export function decodeCard(location: string): Card | null {
+  if (typeof location !== 'string' || location.length > 257) return null
+  const encoded = location.match(/^(?:\/share\/|#card=)([A-Za-z0-9_-]{1,250})$/)?.[1]
+  if (!encoded) return null
+  const path = sharePrefix + encoded
   try {
-    const encoded = hash.slice(6)
     const json = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))
     const data: unknown = JSON.parse(json)
     if (!Array.isArray(data) || !data.every(Number.isSafeInteger)) return null
@@ -130,7 +134,7 @@ export function decodeCard(hash: string): Card | null {
         otherTokens: optional(other),
       })
       const card: Card = { year, swarm, style: 4, color, format, demo: demo === 1 }
-      return valid(card) && encodeCard(card) === hash ? card : null
+      return valid(card) && encodeCard(card) === path ? card : null
     }
     if (!((data.length === 14 && data[0] === 1) || (data.length === 13 && data[0] === 2)))
       return null
@@ -171,7 +175,7 @@ export function decodeCard(hash: string): Card | null {
       format,
       demo: demo === 1,
     }
-    if (!valid(card) || encodeCard(card) !== hash) return null
+    if (!valid(card) || encodeCard(card) !== path) return null
     return card
   } catch {
     return null

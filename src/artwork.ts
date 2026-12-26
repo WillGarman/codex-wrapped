@@ -1,6 +1,6 @@
 import type { Card } from './links'
-import { compact, tokenParts } from './report'
-import { drawKeys, keyWidth, keyHeight } from './keys'
+import { compact, tokenParts } from './report.ts'
+import { drawKeys, keyWidth, keyHeight } from './keys.ts'
 export const palettes = [
   ['White', '#ffffff', '#13161a', '#136ae1'],
   ['Ice', '#eaf3ff', '#102349', '#1162d1'],
@@ -17,16 +17,22 @@ export const sizes = [
 ] as const
 export async function paint(canvas: HTMLCanvasElement, data: Card, resolution = 1) {
   await Promise.all(['440', '510', '560'].map((w) => document.fonts.load(w + ' 58px Inter')))
+  const [w, h] = sizes[data.format]
+  canvas.width = Math.round(w * resolution)
+  canvas.height = Math.round(h * resolution)
+  const c = canvas.getContext('2d')!
+  c.scale(resolution, resolution)
+  drawCard(c, data)
+}
+
+// Browser exports and server-rendered link previews use the same artwork.
+export function drawCard(c: CanvasRenderingContext2D, data: Card) {
   const [w, h] = sizes[data.format],
     portrait = data.format === 1,
     wide = data.format === 2
   const [, bg, ink, accent] = palettes[data.color],
-    style = data.style
-  canvas.width = Math.round(w * resolution)
-  canvas.height = Math.round(h * resolution)
-  const c = canvas.getContext('2d')!,
+    style = data.style,
     pad = wide ? 80 : 70
-  c.scale(resolution, resolution)
   function label(
     str: string,
     x: number,

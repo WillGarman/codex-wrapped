@@ -7,7 +7,12 @@ import { ImportPanel } from './Import'
 import { Story, type StoryPosition } from './Story'
 import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
-import { decodeCard, type Card } from './links'
+import { decodeCard, sharePrefix, type Card } from './links'
+
+function cardLocation() {
+  return location.pathname.startsWith(sharePrefix) ? location.pathname : location.hash
+}
+
 type Recap = {
   data: Summary
   demo: boolean
@@ -39,11 +44,11 @@ function App() {
   const [year, change] = useState(currentYear)
   const [modal, setModal] = useState<ModalName>(null)
   const [recap, setRecap] = useState<Recap | null>(null)
-  const [card, setCard] = useState<Card | null>(() => decodeCard(location.hash))
+  const [card, setCard] = useState<Card | null>(() => decodeCard(cardLocation()))
   const [opponent, setOpponent] = useState<Card | null>(null)
   const [files, setFiles] = useState<File[] | null>(null)
   const [drag, setDrag] = useState(false)
-  const [invalid, setInvalid] = useState(() => location.hash.startsWith('#card=') && !card)
+  const [invalid, setInvalid] = useState(() => cardLocation().startsWith('#card=') && !card)
   const opener = useRef<HTMLElement | null>(null)
   const previousView = useRef('home')
   const view = modal ?? (card ? 'card' : recap ? 'story' : 'home')
@@ -72,8 +77,11 @@ function App() {
     )
       opener.current = document.activeElement
   }
-  function clearHash() {
-    if (location.hash) history.replaceState(null, '', location.pathname)
+  function clearCardLink() {
+    if (cardLocation()) {
+      history.replaceState(null, '', '/')
+      document.title = 'Codex Wrapped — Your year in Codex'
+    }
     setInvalid(false)
   }
   function open(n: ModalName) {
@@ -84,7 +92,7 @@ function App() {
     setModal(n)
   }
   function home() {
-    clearHash()
+    clearCardLink()
     setCard(null)
     setRecap(null)
     open(null)
@@ -101,7 +109,7 @@ function App() {
   function play(data?: Summary, excerpts?: string[], startAt?: PreviewChapter) {
     rememberOpener()
     open(null)
-    clearHash()
+    clearCardLink()
     setRecap({
       data: data ?? demo(year),
       demo: !data,
@@ -118,7 +126,7 @@ function App() {
   }
   useEffect(() => {
     const onHash = () => {
-      const c = decodeCard(location.hash)
+      const c = decodeCard(cardLocation())
       setInvalid(!c && location.hash.startsWith('#card='))
       setCard(c)
       setRecap(null)
@@ -154,7 +162,7 @@ function App() {
   if (card)
     return (
       <Share
-        key={location.hash}
+        key={cardLocation()}
         initial={card}
         stepCount={recap?.position?.total}
         home={home}
@@ -198,7 +206,7 @@ function App() {
       {invalid && (
         <div role="alert" className="warning">
           This card link is incomplete.{' '}
-          <button className="textbtn" onClick={clearHash}>
+          <button className="textbtn" onClick={clearCardLink}>
             Dismiss
           </button>
         </div>
