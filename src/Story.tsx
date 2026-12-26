@@ -343,21 +343,23 @@ function Page({
 export function Story({
   s,
   isDemo,
+  startAt = 'Prompts',
   excerpts,
   close,
   share,
 }: {
   s: Summary
   isDemo: boolean
+  startAt?: Chapter
   excerpts?: string[]
   close: () => void
   share: (agents?: boolean) => void
 }) {
-  const [idx, setIdx] = useState(0)
   const data = useMemo(() => recapData(s, excerpts), [s, excerpts])
   const names = chapters.filter(
     (name) => (name !== 'Top prompts' || s.topPrompts) && (name !== 'Runtime' || s.runtime),
   )
+  const [idx, setIdx] = useState(() => Math.max(0, names.indexOf(startAt)))
   const chapter = names[idx]
   const [answers, setAnswers] = useState<Partial<Record<Chapter, string | null>>>({})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)

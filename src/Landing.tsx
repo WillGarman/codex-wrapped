@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Check, FolderOpen, CircleHelp } from 'lucide-react'
-import { drawKeys, keyWidth, keyHeight } from './keys'
+import {
+  ChevronDown,
+  Check,
+  FolderOpen,
+  CircleHelp,
+  ArrowRight,
+  LockKeyhole,
+  Play,
+} from 'lucide-react'
+import { drawKeys, keyWidth, keyHeight, keyPosition } from './keys'
 export const currentYear = new Date().getFullYear()
 export const years = Array.from(
   { length: Math.max(1, currentYear - 2024) },
@@ -62,15 +70,35 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
     </div>
   )
 }
-function Keys({ year }: { year: number }) {
+const previews = [
+  ['Prompts', 'Preview prompts'],
+  ['Streak', 'Preview streak'],
+  ['Agents', 'Preview subagents'],
+  ['Runtime', 'Preview agent hours'],
+] as const
+export type PreviewChapter = (typeof previews)[number][0]
+
+function Keys({
+  year,
+  preview,
+  start,
+}: {
+  year: number
+  preview: (chapter: PreviewChapter) => void
+  start: () => void
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [active, setActive] = useState(-1)
   const hovered = useRef(-1)
+  useEffect(() => {
+    hovered.current = active
+  }, [active])
   useEffect(() => {
     const canvas = ref.current!,
       c = canvas.getContext('2d')!
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const pressures = Array<number>(5).fill(0)
-    const start = performance.now()
+    const pressures = Array<number>(previews.length + 1).fill(0)
+    const began = performance.now()
     let id = 0,
       last = -Infinity,
       alive = true
@@ -84,7 +112,7 @@ function Keys({ year }: { year: number }) {
         })
         c.setTransform(2, 0, 0, 2, 0, 0)
         c.clearRect(0, 0, keyWidth, keyHeight)
-        drawKeys(c, year, motion.matches ? -1 : (now - start) / 1000, pressures)
+        drawKeys(c, year, motion.matches ? -1 : (now - began) / 1000, pressures)
         last = now
       }
       if (!motion.matches && !document.hidden) id = requestAnimationFrame(draw)
@@ -105,21 +133,52 @@ function Keys({ year }: { year: number }) {
     }
   }, [year])
   return (
-    <canvas
-      aria-hidden="true"
-      className="keys"
-      ref={ref}
-      width={keyWidth * 2}
-      height={keyHeight * 2}
-      onPointerMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect(),
-          x = ((e.clientX - r.left) * keyWidth) / r.width,
-          y = ((e.clientY - r.top) * keyHeight) / r.height
-        const i = Math.round((x - keyWidth / 2) / 118) + 2
-        hovered.current = Math.abs(y - (218 - i * 21.24)) < 65 ? i : -1
-      }}
-      onPointerLeave={() => (hovered.current = -1)}
-    />
+    <div className="yearKeys" role="group" aria-label="Explore Codex Wrapped">
+      <canvas
+        aria-hidden="true"
+        className="keys"
+        ref={ref}
+        width={keyWidth * 2}
+        height={keyHeight * 2}
+      />
+      {Array.from({ length: previews.length + 1 }, (_, i) => {
+        const shortcut = previews[i]
+        const label = shortcut?.[1] ?? 'Start your recap'
+        const { x, y } = keyPosition(i)
+        const centerY = y - 36 - (shortcut ? 0 : 20)
+        return (
+          <div
+            key={i}
+            className="keyTarget"
+            style={{ left: (x / keyWidth) * 100 + '%', top: (centerY / keyHeight) * 100 + '%' }}
+          >
+            <button
+              type="button"
+              aria-label={label}
+              data-key={i}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'touch') setActive(i)
+              }}
+              onPointerLeave={() => setActive(-1)}
+              onFocus={(e) => {
+                if (e.currentTarget.matches(':focus-visible')) setActive(i)
+              }}
+              onBlur={() => setActive(-1)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setActive(-1)
+              }}
+              onClick={() => (shortcut ? preview(shortcut[0]) : start())}
+            />
+            {active === i && (
+              <span aria-hidden="true">
+                {label}
+                <ArrowRight size={13} />
+              </span>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 export type ModalName = 'start' | 'help' | 'privacy' | null
@@ -132,7 +191,7 @@ export function Landing({
   year: number
   change: (year: number) => void
   open: (s: ModalName) => void
-  play: () => void
+  play: (chapter?: PreviewChapter) => void
 }) {
   return (
     <div className="landing">
@@ -147,17 +206,22 @@ export function Landing({
         </nav>
       </header>
       <main className="hero">
-        <Keys year={year} />
+        <Keys year={year} preview={play} start={() => open('start')} />
         <h1>Your year in Codex</h1>
-        <p>Your sessions stay on this device.</p>
+        <p>Explore your longest streak, top prompts, and agent hours.</p>
         <div className="ctas">
           <button className="primary" onClick={() => open('start')}>
             <FolderOpen size={18} strokeWidth={1.8} />
             Open sessions
           </button>
-          <button className="secondary" onClick={play}>
+          <button className="secondary" onClick={() => play()}>
+            <Play size={15} strokeWidth={2} />
             View example
           </button>
+        </div>
+        <div className="localNote">
+          <LockKeyhole size={14} strokeWidth={1.75} />
+          Your sessions stay on this device.
         </div>
       </main>
       <footer className="shell">

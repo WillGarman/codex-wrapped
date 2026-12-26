@@ -1,13 +1,13 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import './base.css'
-import { Landing, currentYear, type ModalName } from './Landing'
+import { Landing, currentYear, type ModalName, type PreviewChapter } from './Landing'
 import { ImportPanel } from './Import'
 import { Story } from './Story'
 import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
 import { decodeCard, type Card } from './links'
-type Recap = { data: Summary; demo: boolean; excerpts?: string[] }
+type Recap = { data: Summary; demo: boolean; excerpts?: string[]; startAt?: PreviewChapter }
 function cardFor({ data, demo }: Recap, showAgents = false): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
   const { streak, activeDays } = derive(data)
@@ -47,7 +47,11 @@ function App() {
       const target = opener.current?.isConnected
         ? opener.current
         : document.querySelector<HTMLElement>(
-            opener.current?.classList.contains('secondary') ? '.ctas .secondary' : '.ctas .primary',
+            opener.current?.dataset.key !== undefined
+              ? '[data-key="' + opener.current.dataset.key + '"]'
+              : opener.current?.classList.contains('secondary')
+                ? '.ctas .secondary'
+                : '.ctas .primary',
           )
       target?.focus({ preventScroll: true })
     } else if (!modal) document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
@@ -86,13 +90,14 @@ function App() {
     }
     open('start')
   }
-  function play(data?: Summary, excerpts?: string[]) {
+  function play(data?: Summary, excerpts?: string[], startAt?: PreviewChapter) {
     rememberOpener()
     open(null)
     clearHash()
     setRecap({
       data: data ?? demo(year),
       demo: !data,
+      startAt,
       excerpts: data
         ? excerpts
         : [
@@ -158,6 +163,7 @@ function App() {
         s={recap.data}
         excerpts={recap.excerpts}
         isDemo={recap.demo}
+        startAt={recap.startAt}
         close={home}
         share={(agents) => setCard(cardFor(recap, agents))}
       />
@@ -172,7 +178,12 @@ function App() {
           </button>
         </div>
       )}
-      <Landing year={year} change={change} open={open} play={() => play()} />
+      <Landing
+        year={year}
+        change={change}
+        open={open}
+        play={(chapter) => play(undefined, undefined, chapter)}
+      />
       {modal && (
         <ImportPanel
           name={modal}

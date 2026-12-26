@@ -9,9 +9,9 @@ try {
   await page.locator('h1').waitFor()
   await page.addStyleTag({
     content: `
-   .topbar, footer, .ctas, .hero p {display:none}
+   .topbar, footer, .ctas, .hero p, .localNote {display:none}
    .hero {padding:0 0 55px}
-   .keys {width:775px;margin-bottom:12px}
+   .yearKeys {width:775px;margin-bottom:12px}
    h1{font-size:79px}
    .hero::after{content:"codexwrapped.com";margin-top:27px;font:450 25px Inter;color:#68696e}
   `,

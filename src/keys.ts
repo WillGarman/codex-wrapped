@@ -2,6 +2,9 @@
 type Pen = CanvasRenderingContext2D
 export const keyWidth = 900
 export const keyHeight = 348
+// Shared by the canvas and the landing page's interactive key surfaces.
+export const keyPosition = (i: number) => ({ x: keyWidth / 2 + (i - 2) * 118, y: 254 - i * 21.24 })
+
 export function drawKeys(
   c: Pen,
   year: number,
@@ -114,8 +117,7 @@ export function drawKeys(
   }
   // Shadows stay on the switch plate when a key moves.
   for (let i = 4; i >= 0; i--) {
-    const x = 450 + (i - 2) * 118,
-      y = originY - i * 21.24
+    const { x, y } = keyPosition(i)
     plane(x, y + 4, () => {
       c.shadowColor = 'rgba(24,47,83,.23)'
       c.shadowOffsetY = 6
@@ -125,13 +127,14 @@ export function drawKeys(
     })
   }
   for (let i = 4; i >= 0; i--) {
-    const blue = i === 4,
-      x = 450 + (i - 2) * 118,
-      y = originY - i * 21.24
+    const blue = i === 4
+    const { x, y } = keyPosition(i)
     const rise = blue ? 20 + (time >= 0 ? 5 * Math.sin(time * 2.05) : 0) : 0
     const depth = 25,
       travel = (blue ? rise + 3 : 7) * pressed(i)
-    const top = y - 42 - rise + travel
+    // As the keyboard appears, the switches rise into place in reading order.
+    const enter = time < 0 ? 1 : Math.max(0, Math.min(1, (time - i * 0.068) / 0.41))
+    const top = y - 42 - rise + travel + (1 - enter) ** 3 * (8 + rise)
     const z = y - top - depth
     // The stem telescopes from the plate to the underside of the moving cap.
     plinth(x, y - 9, 104, 8, 13, '#edf2f8', '#ccd8e7', '#a7b5c8')
@@ -183,7 +186,7 @@ export function drawKeys(
         c.lineWidth = 7.6
         c.stroke()
       } else {
-        c.fillStyle = '#1e293b'
+        c.fillStyle = (pressures[i] ?? 0) > 0.25 ? '#106ada' : '#1e293b'
         c.font = '510 58px Inter, sans-serif'
         c.textAlign = 'center'
         c.textBaseline = 'alphabetic'

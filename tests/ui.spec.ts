@@ -773,3 +773,54 @@ test('agent hours build separately and become eight-hour days, including a parti
   await expect(h).toHaveText('1.5 workdays')
   await expect(page.locator('.runtime .chapterTitle p')).toContainText('8 hours a day')
 })
+
+test('landing keys preview the selected example year and return focus to the same key', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Year 2026' }).click()
+  await page.getByRole('button', { name: '2025', exact: true }).click()
+  for (const [label, chapter] of [
+    ['Preview prompts', 'Prompts'],
+    ['Preview streak', 'Streak'],
+    ['Preview subagents', 'Agents'],
+    ['Preview agent hours', 'Runtime'],
+  ]) {
+    const key = page.getByRole('button', { name: label, exact: true })
+    await key.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Example · 2025')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to ' + chapter })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
+    await page.keyboard.press('Escape')
+    await expect(key).toBeFocused()
+  }
+  const start = page.getByRole('button', { name: 'Start your recap' })
+  await start.click()
+  const dialog = page.getByRole('dialog', { name: 'Open sessions' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Year 2025' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(start).toBeFocused()
+})
+
+test.describe('mobile landing', () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  test('the landing keyboard fits narrow screens and accepts taps', async ({ page: p }) => {
+    await p.goto('/')
+    await expect(p.locator('footer')).toBeInViewport({ ratio: 1 })
+    for (const key of await p.locator('.keyTarget button').all())
+      await expect(key).toBeInViewport({ ratio: 1 })
+    await p.getByRole('button', { name: 'Preview agent hours' }).tap()
+    await expect(p.locator('.runtime')).toBeVisible()
+    await p.getByRole('button', { name: 'Close story' }).tap()
+    await p.getByRole('button', { name: 'Start your recap' }).tap()
+    await expect(p.getByRole('dialog', { name: 'Open sessions' })).toBeVisible()
+  })
+})

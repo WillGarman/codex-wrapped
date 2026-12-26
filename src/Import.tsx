@@ -62,6 +62,14 @@ const how = [
     </>,
   ],
   [
+    'How are agent hours counted?',
+    <>
+      We add the recorded time for each agent, including waits during a turn. If two agents run for
+      one hour together, that counts as two hours. Gaps between turns are excluded. The workday
+      comparison uses eight hours per day. Reports without timing data skip this chapter.
+    </>,
+  ],
+  [
     'Does this include every Codex chat?',
     <>
       Only the history available in the files you choose. Cloud-only chats, removed logs, or
