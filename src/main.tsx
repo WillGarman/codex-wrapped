@@ -4,11 +4,17 @@ import { Analytics } from '@vercel/analytics/react'
 import './base.css'
 import { Landing, currentYear, type ModalName, type PreviewChapter } from './Landing'
 import { ImportPanel } from './Import'
-import { Story } from './Story'
+import { Story, type StoryPosition } from './Story'
 import { Share } from './Share'
 import { demo, derive, type Summary } from './report'
 import { decodeCard, type Card } from './links'
-type Recap = { data: Summary; demo: boolean; excerpts?: string[]; startAt?: PreviewChapter }
+type Recap = {
+  data: Summary
+  demo: boolean
+  excerpts?: string[]
+  startAt?: PreviewChapter
+  position?: StoryPosition
+}
 function cardFor({ data, demo }: Recap, showAgents = false): Card {
   const { year, prompts, sessions, tokens, agents, tools } = data
   const { streak, activeDays } = derive(data)
@@ -151,7 +157,14 @@ function App() {
         initial={card}
         visitor={!recap}
         home={home}
+        back={() => {
+          if (!recap) return home()
+          setCard(null)
+          window.scrollTo(0, 0)
+        }}
         replay={() => {
+          if (!recap) return
+          setRecap({ ...recap, startAt: undefined, position: undefined })
           setCard(null)
           window.scrollTo(0, 0)
         }}
@@ -166,7 +179,12 @@ function App() {
         isDemo={recap.demo}
         startAt={recap.startAt}
         close={home}
-        share={(agents) => setCard(cardFor(recap, agents))}
+        position={recap.position}
+        share={(position) => {
+          setRecap({ ...recap, position })
+          setCard(cardFor(recap, position.chapter === 'Agents'))
+          window.scrollTo(0, 0)
+        }}
       />
     )
   return (

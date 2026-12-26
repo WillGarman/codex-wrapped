@@ -8,10 +8,11 @@ type Props = {
   initial: Card
   visitor: boolean
   home: () => void
+  back: () => void
   replay: () => void
   create: () => void
 }
-export function Share({ initial, visitor, home, replay, create }: Props) {
+export function Share({ initial, visitor, home, back, replay, create }: Props) {
   const [card, setCard] = useState(initial)
   const [ready, setReady] = useState(false),
     [error, setError] = useState(false)
@@ -57,7 +58,7 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
   }, [card])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') home()
+      if (e.key === 'Escape') back()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -103,7 +104,7 @@ export function Share({ initial, visitor, home, replay, create }: Props) {
     <div className="sharing">
       <header className="topbar shell">
         <Brand onClick={home} />
-        <button className="round" aria-label="Close share card" onClick={home}>
+        <button className="round" aria-label="Close share card" onClick={back}>
           <X size={19} />
         </button>
       </header>

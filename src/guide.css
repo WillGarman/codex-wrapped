@@ -1,0 +1,242 @@
+.down {
+  display: grid;
+  place-items: center;
+  margin: 12px auto 16px;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  border-radius: 50%;
+}
+.down:hover {
+  background: #f4f4f5;
+  color: var(--ink);
+}
+.guide {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-top: 1px solid #f0f1f3;
+  outline: 0;
+}
+.guideBody {
+  display: grid;
+  width: min(85%, 1210px);
+  grid-template-columns: 45% 55%;
+  align-items: center;
+  margin: auto;
+  padding: clamp(70px, 10svh, 140px) 0;
+}
+.guideCopy {
+  padding-left: 5%;
+}
+.guideCopy h2 {
+  font-size: clamp(32px, 3.6vw, 56px);
+  font-weight: 530;
+  letter-spacing: -0.055em;
+}
+.guideCopy p {
+  font-size: clamp(16px, 1.4vw, 20px);
+  color: var(--muted);
+  margin: 20px 0 0;
+  max-width: 20em;
+  min-height: 4.65em;
+  text-wrap: pretty;
+  letter-spacing: -0.022em;
+  line-height: 1.55;
+}
+.guideText {
+  display: grid;
+}
+.guideText > div {
+  animation: guideEnter 0.45s cubic-bezier(0.18, 0.75, 0.22, 1) both;
+}
+.guideSteps {
+  display: flex;
+  align-items: center;
+  margin-top: clamp(18px, 3svh, 34px);
+  margin-left: -4px;
+}
+.guideSteps button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 50px;
+  padding: 0 4px;
+}
+.guideSteps span {
+  height: 4px;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #e5e8ee;
+}
+.guideSteps button:hover span {
+  background: #b3c5dc;
+}
+.guideSteps button[aria-current] span {
+  background: #c2dcff;
+}
+.guideSteps i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transform-origin: left;
+  animation: guideProgress 8s linear;
+}
+@keyframes guideProgress {
+  from {
+    transform: scaleX(0);
+  }
+}
+.guideSteps .guidePause {
+  width: 44px;
+  color: #505157;
+}
+.guidePause:hover {
+  color: var(--blue);
+}
+.guide[data-paused] .guideSteps i,
+.guide[data-away] .guideVisual * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guideSteps .guidePause {
+    display: none;
+  }
+}
+.guideVisual {
+  aspect-ratio: 600 / 440;
+}
+.guideVisual svg {
+  width: 100%;
+  display: block;
+}
+.guideScene {
+  animation: guideEnter 0.58s cubic-bezier(0.18, 0.75, 0.22, 1) both;
+}
+@keyframes guideEnter {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+}
+.guidePaper {
+  animation: fileIn 1s cubic-bezier(0.22, 0.85, 0.25, 1) backwards;
+}
+@keyframes fileIn {
+  from {
+    opacity: 0;
+    transform: translateY(-50px);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+}
+.lockLoop {
+  animation: secure 0.6s 0.9s cubic-bezier(0.25, 0.9, 0.2, 1) both;
+}
+@keyframes secure {
+  from {
+    transform: translateY(-10px);
+  }
+  65% {
+    transform: translateY(2px);
+  }
+}
+.guideDay {
+  animation: buildDay 0.85s cubic-bezier(0.22, 0.8, 0.2, 1) backwards;
+}
+@keyframes buildDay {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+.guideCard {
+  transform: translateY(-53px);
+  animation: liftCard 0.9s cubic-bezier(0.21, 0.8, 0.3, 1) backwards;
+}
+@keyframes liftCard {
+  from {
+    transform: translateY(0);
+  }
+}
+.guideBar {
+  transform-origin: center bottom;
+  transform-box: fill-box;
+  animation: drawBar 0.62s cubic-bezier(0.25, 0.8, 0.12, 1) both;
+}
+@keyframes drawBar {
+  from {
+    transform: scaleY(0);
+  }
+}
+.shareKey {
+  animation: stamp 0.75s 0.7s cubic-bezier(0.23, 0.72, 0.23, 1) both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: translateY(-66px);
+  }
+  64% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 850px) {
+  .guideBody {
+    width: 92%;
+    grid-template-columns: 47% 53%;
+  }
+}
+@media (max-width: 720px) {
+  .guide {
+    min-height: 100svh;
+  }
+  .guideBody {
+    grid-template-columns: 1fr;
+    width: 100%;
+    padding: clamp(24px, 4svh, 48px) 0;
+    gap: 12px;
+  }
+  .guideCopy {
+    text-align: center;
+    padding: 0 22px;
+  }
+  .guideCopy h2 {
+    font-size: clamp(29px, 8.3vw, 40px);
+  }
+  .guideCopy p {
+    margin: 14px auto 0;
+    min-height: 4.65em;
+  }
+  .guideVisual {
+    grid-row: 1;
+    width: min(100%, 55svh, 490px);
+    margin-inline: auto;
+  }
+  .guideSteps {
+    justify-content: center;
+    margin-inline: auto;
+  }
+}
+@media (max-height: 650px) and (max-width: 720px) {
+  .guideBody {
+    gap: 4px;
+    padding: 18px 0;
+  }
+  .guideCopy p {
+    font-size: 15px;
+    margin-top: 10px;
+  }
+  .guideSteps {
+    margin-top: 12px;
+  }
+}

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useImperativeHandle, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { Reveal, type Quiz } from './Timeline'
+import type { Quiz } from './Timeline'
 import type { PromptRank } from './report'
 import './top-prompts.css'
 
@@ -43,6 +43,7 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
       previous.current.set(row.id, row.getBoundingClientRect().top)
     answer(id)
   }
+  useImperativeHandle(quiz.reveal, () => () => pick(null))
   useEffect(() => {
     if (!asking) return
     const key = (e: KeyboardEvent) => {
@@ -157,9 +158,7 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
             {visible ? 'Hide prompt text' : 'Show prompt text'}
           </button>
         )}
-        {asking ? (
-          <Reveal answer={pick} />
-        ) : pickedRank !== null ? (
+        {pickedRank !== null ? (
           <span className="verdict" role="status">
             {pickedRank === 1 ? 'You got it' : 'Your pick ranked #' + pickedRank}
           </span>

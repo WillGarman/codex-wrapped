@@ -197,7 +197,7 @@
   }
 }
 @media (max-height: 720px) {
-  .tap:has(.promptChapter) {
+  .stage:has(.promptChapter) {
     padding: 10px 0;
   }
   .promptChapter .promptList {

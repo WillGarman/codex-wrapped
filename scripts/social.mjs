@@ -9,7 +9,7 @@ try {
   await page.locator('h1').waitFor()
   await page.addStyleTag({
     content: `
-   .topbar, footer, .ctas {display:none}
+   .topbar, .guide, .ctas, .down {display:none}
    .hero {padding:0 0 55px}
    .yearKeys {width:775px;margin-bottom:12px}
    h1{font-size:79px}

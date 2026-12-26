@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ChevronDown,
-  Check,
-  FolderOpen,
-  CircleHelp,
-  ArrowRight,
-  LockKeyhole,
-  Play,
-} from 'lucide-react'
+import { ChevronDown, Check, FolderOpen, CircleHelp, ArrowRight, Play } from 'lucide-react'
+import { HowItWorks } from './HowItWorks'
 import { drawKeys, keyWidth, keyHeight, keyPosition } from './keys'
 export const currentYear = new Date().getFullYear()
 export const years = Array.from(
@@ -101,6 +94,7 @@ function Keys({
     const began = performance.now()
     let id = 0,
       last = -Infinity,
+      visible = true,
       alive = true
     function draw(now: number) {
       if (!alive) return
@@ -115,18 +109,24 @@ function Keys({
         drawKeys(c, year, motion.matches ? -1 : (now - began) / 1000, pressures)
         last = now
       }
-      if (!motion.matches && !document.hidden) id = requestAnimationFrame(draw)
+      if (!motion.matches && !document.hidden && visible) id = requestAnimationFrame(draw)
     }
     function reset() {
       cancelAnimationFrame(id)
       last = -Infinity
       draw(performance.now())
     }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      reset()
+    })
+    observer.observe(canvas)
     void document.fonts.load('510 58px Inter').then(reset)
     motion.addEventListener('change', reset)
     document.addEventListener('visibilitychange', reset)
     return () => {
       alive = false
+      observer.disconnect()
       cancelAnimationFrame(id)
       motion.removeEventListener('change', reset)
       document.removeEventListener('visibilitychange', reset)
@@ -193,38 +193,45 @@ export function Landing({
   open: (s: ModalName) => void
   play: (chapter?: PreviewChapter) => void
 }) {
+  function showGuide() {
+    const guide = document.getElementById('how-it-works')!
+    guide.focus({ preventScroll: true })
+    guide.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
   return (
-    <div className="landing">
-      <header className="topbar shell">
-        <Brand onClick={() => change(currentYear)} />
-        <nav>
-          <button className="help" aria-label="How it works" onClick={() => open('help')}>
-            <CircleHelp size={19} />
-            <span>How it works</span>
-          </button>
-          <YearSelect year={year} change={change} />
-        </nav>
-      </header>
-      <main className="hero">
-        <Keys year={year} preview={play} start={() => open('start')} />
-        <h1>Your year in Codex</h1>
-        <div className="ctas">
-          <button className="primary" onClick={() => open('start')}>
-            <FolderOpen size={18} strokeWidth={1.8} />
-            Open sessions
-          </button>
-          <button className="secondary" onClick={() => play()}>
-            <Play size={15} strokeWidth={2} />
-            View example
-          </button>
+    <main className="landing">
+      <div className="intro">
+        <header className="topbar shell">
+          <Brand onClick={() => change(currentYear)} />
+          <nav>
+            <button className="help" aria-label="How it works" onClick={showGuide}>
+              <CircleHelp size={19} />
+              <span>How it works</span>
+            </button>
+            <YearSelect year={year} change={change} />
+          </nav>
+        </header>
+        <div className="hero">
+          <Keys year={year} preview={play} start={() => open('start')} />
+          <h1>Your year in Codex</h1>
+          <div className="ctas">
+            <button className="primary" onClick={() => open('start')}>
+              <FolderOpen size={18} strokeWidth={1.8} />
+              Open sessions
+            </button>
+            <button className="secondary" onClick={() => play()}>
+              <Play size={15} strokeWidth={2} />
+              View example
+            </button>
+          </div>
         </div>
-      </main>
-      <footer className="shell">
-        <button onClick={() => open('privacy')}>
-          <LockKeyhole size={14} strokeWidth={1.75} />
-          Privacy
+        <button className="down" onClick={showGuide} aria-label="Scroll to how it works">
+          <ChevronDown size={22} strokeWidth={1.75} />
         </button>
-      </footer>
-    </div>
+      </div>
+      <HowItWorks open={open} />
+    </main>
   )
 }

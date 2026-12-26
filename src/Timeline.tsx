@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { useImperativeHandle, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { compact } from './report'
 
 export const months = Array.from({ length: 12 }, (_, i) =>
@@ -7,17 +6,10 @@ export const months = Array.from({ length: 12 }, (_, i) =>
 )
 export const hour = (h: number) => (h % 12 || 12) + (h % 24 >= 12 ? ' PM' : ' AM')
 export type Quiz = {
+  reveal: RefObject<(() => void) | null>
   asking: boolean
   guess?: string | null
   answer: (choice: string | null) => void
-}
-
-export function Reveal({ answer }: Pick<Quiz, 'answer'>) {
-  return (
-    <button className="reveal" onClick={() => answer(null)}>
-      Show answer <ArrowRight size={15} />
-    </button>
-  )
 }
 
 function height(n: number, peak: number) {
@@ -58,6 +50,7 @@ export function Timeline({
     )
     answer(value)
   }
+  useImperativeHandle(quiz.reveal, () => () => pick(null))
   useLayoutEffect(() => {
     set(null)
     const source = prev.current
@@ -198,9 +191,7 @@ export function Timeline({
           </div>
         ))}
       </div>
-      {asking ? (
-        <Reveal answer={pick} />
-      ) : (
+      {!asking && (
         <div
           className="calendarHint"
           title={values[hover === null && picked >= 0 ? picked : active].toLocaleString('en-US')}

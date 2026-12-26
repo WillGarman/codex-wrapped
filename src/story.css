@@ -5,9 +5,7 @@
   overflow-x: clip;
 }
 .origin,
-.shareButton,
-.controls,
-.segments {
+.shareButton {
   display: flex;
   align-items: center;
 }
@@ -34,12 +32,11 @@
 .shareButton:hover {
   background: #ededf0;
 }
-.tap {
+.stage {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
-  touch-action: pan-y;
   padding: 30px 0;
 }
 .chapter {
@@ -210,49 +207,9 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.controls {
-  gap: 12px;
-  justify-content: center;
+.theater > .stepControls {
+  width: min(94%, 620px);
   margin: 8px auto clamp(28px, 6vh, 76px);
-}
-.segments {
-  gap: 5px;
-}
-.segments button {
-  height: 38px;
-  display: flex;
-  align-items: center;
-}
-.segments span {
-  width: clamp(10px, 3vw, 56px);
-  height: 4px;
-  background: #e6e8ec;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.segments i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: #767b82;
-  transform-origin: left;
-}
-.segments button:hover span {
-  background: #bed8ff;
-}
-.segments [aria-current] i,
-.segments [aria-current] span {
-  background: #1674ef;
-}
-.segments [aria-current] span {
-  background: #c8defc;
-}
-.advance {
-  background: var(--ink);
-  color: white;
-}
-.advance:hover {
-  background: #343538;
 }
 @media (max-width: 750px) {
   .origin {
@@ -304,18 +261,6 @@
   }
   .chapter p {
     max-width: 400px;
-  }
-  .controls {
-    gap: 6px;
-    width: min(94%, 480px);
-  }
-  .segments,
-  .segments button {
-    flex: 1;
-    min-width: 0;
-  }
-  .segments span {
-    width: 100%;
   }
 }
 @media (max-width: 550px) {
@@ -626,7 +571,7 @@
   margin-top: clamp(48px, 10vh, 103px);
 }
 .modelKeys {
-  margin: 0 auto clamp(44px, 8vh, 80px);
+  margin: 0 auto;
   display: flex;
   width: min(92%, 880px);
   justify-content: center;
@@ -691,20 +636,20 @@
     margin-top: 36px;
   }
   .modelKeys {
-    margin-bottom: 36px;
+    margin-bottom: 0;
   }
 }
 .columns span {
   z-index: 1;
 }
 @media (max-height: 650px) {
-  .tap {
+  .stage {
     padding: 8px 0;
   }
   .totals div {
     padding: 8px 0;
   }
-  .controls {
+  .theater > .stepControls {
     margin-bottom: 18px;
   }
   .columns {

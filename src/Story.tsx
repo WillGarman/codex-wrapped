@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Timeline, Reveal, hour, months, type Quiz } from './Timeline'
-import { ArrowLeft, ArrowRight, Play, Pause, X, Share } from 'lucide-react'
+import { Timeline, hour, months, type Quiz } from './Timeline'
+import { X, Share } from 'lucide-react'
 import { derive, type Summary, type Swarm, tokenParts, compact } from './report'
 import { Brand } from './Landing'
 import { TopPrompts } from './TopPrompts'
 import { Calendar } from './Calendar'
 import { RuntimeChapter } from './RuntimeChapter'
+import { StepControls } from './StepControls'
 import './story.css'
 
 const chapters = [
@@ -21,6 +22,10 @@ const chapters = [
   'Summary',
 ] as const
 type Chapter = (typeof chapters)[number]
+export type StoryPosition = {
+  chapter: Chapter
+  answers: Partial<Record<Chapter, string | null>>
+}
 const fmt = (n: number) => n.toLocaleString('en-US')
 const plural = (n: number, label: string) => label + (n === 1 ? '' : 's')
 const count = (n: number, label: string) => fmt(n) + ' ' + plural(n, label)
@@ -158,7 +163,6 @@ function Models({ s, data, quiz }: { s: Summary; data: RecapData; quiz: Quiz }) 
             </button>
           ))}
         </div>
-        <Reveal answer={answer} />
       </div>
     )
   const correct = guess && s.models[guess] === models[0][1]
@@ -334,6 +338,7 @@ function Page({
 export function Story({
   s,
   isDemo,
+  position,
   startAt = 'Prompts',
   excerpts,
   close,
@@ -341,46 +346,37 @@ export function Story({
 }: {
   s: Summary
   isDemo: boolean
+  position?: StoryPosition
   startAt?: Chapter
   excerpts?: string[]
   close: () => void
-  share: (agents?: boolean) => void
+  share: (position: StoryPosition) => void
 }) {
   const data = useMemo(() => recapData(s, excerpts), [s, excerpts])
   const names = chapters.filter(
     (name) => (name !== 'Top prompts' || s.topPrompts) && (name !== 'Runtime' || s.runtime),
   )
-  const [idx, setIdx] = useState(() => Math.max(0, names.indexOf(startAt)))
+  const [idx, setIdx] = useState(() => Math.max(0, names.indexOf(position?.chapter ?? startAt)))
   const chapter = names[idx]
-  const [answers, setAnswers] = useState<Partial<Record<Chapter, string | null>>>({})
+  const [answers, setAnswers] = useState<StoryPosition['answers']>(position?.answers ?? {})
   const asking = !!data.questions[chapter] && !Object.hasOwn(answers, chapter)
   const transition = useRef<ViewTransition | null>(null)
-  const [paused, setPaused] = useState(
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  )
-  const [hidden, setHidden] = useState(document.hidden)
-  const prog = useRef<HTMLElement>(null)
-  const startX = useRef<number | null>(null)
-  const elapsed = useRef(0)
-  const duration = chapter === 'Runtime' ? 9000 : chapter === 'Streak' ? 7800 : 6800
+  const reveal = useRef<(() => void) | null>(null)
+  const quiz = { asking, guess: answers[chapter], answer, reveal }
+  const last = idx === names.length - 1
   function answer(choice: string | null) {
     if (!asking) return
-    elapsed.current = 0
     setAnswers((a) => ({ ...a, [chapter]: choice }))
   }
-  function toggle() {
-    if (asking) {
-      answer(null)
-      setPaused(false)
-    } else setPaused((p) => !p)
+  function openShare() {
+    share({ chapter, answers })
   }
   function go(n: number) {
     if (n >= names.length) {
-      share()
+      openShare()
       return
     }
     if (n === idx || n < 0) return
-    elapsed.current = 0
     const connected =
       (idx <= 1 && n <= 1) ||
       (idx === 2 && n === 3 && !asking) ||
@@ -405,46 +401,20 @@ export function Story({
     }
   }
   function next() {
-    if (asking) answer(null)
-    else go(idx + 1)
+    if (!asking) go(idx + 1)
+    else if (reveal.current) reveal.current()
+    else answer(null)
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.altKey || e.metaKey || e.ctrlKey) return
+      if (e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
       if (e.key === 'Escape') close()
       if (e.key === 'ArrowLeft') go(idx - 1)
       if (e.key === 'ArrowRight') next()
-      if (e.code === 'Space' && !(document.activeElement instanceof HTMLButtonElement)) {
-        e.preventDefault()
-        toggle()
-      }
     }
-    const visibility = () => setHidden(document.hidden)
     document.addEventListener('keydown', key)
-    document.addEventListener('visibilitychange', visibility)
-    return () => {
-      document.removeEventListener('keydown', key)
-      document.removeEventListener('visibilitychange', visibility)
-    }
+    return () => document.removeEventListener('keydown', key)
   })
-  useEffect(() => {
-    if (paused || hidden || asking) return
-    let prev = performance.now(),
-      id: number
-    function tick(t: number) {
-      elapsed.current += Math.max(0, t - prev)
-      prev = t
-      if (prog.current)
-        prog.current.style.transform = 'scaleX(' + Math.min(1, elapsed.current / duration) + ')'
-      if (elapsed.current >= duration) {
-        go(idx + 1)
-        return
-      }
-      id = requestAnimationFrame(tick)
-    }
-    id = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(id)
-  }, [idx, paused, hidden, asking])
   return (
     <main className="theater" tabIndex={-1} aria-label="Year in Codex">
       <header className="shell topbar">
@@ -456,11 +426,7 @@ export function Story({
           </span>
         </div>
         <nav>
-          <button
-            className="shareButton"
-            onClick={() => share(chapter === 'Agents')}
-            aria-label="Share recap"
-          >
+          <button className="shareButton" onClick={openShare} aria-label="Share recap">
             <Share size={16} />
             <span>Share</span>
           </button>
@@ -469,24 +435,7 @@ export function Story({
           </button>
         </nav>
       </header>
-      <div
-        className="tap"
-        onPointerDown={(e) => {
-          startX.current = e.clientX
-        }}
-        onPointerCancel={() => (startX.current = null)}
-        onPointerUp={(e) => {
-          const x = startX.current
-          startX.current = null
-          if (x === null || (e.target instanceof Element && e.target.closest('button'))) return
-          const dx = e.clientX - x,
-            r = e.currentTarget.getBoundingClientRect()
-          if (Math.abs(dx) > 40) dx < 0 ? next() : go(idx - 1)
-          else if (e.target instanceof Element && e.target.closest('.calendar, .timeline')) return
-          else if (x - r.left < r.width * 0.18) go(idx - 1)
-          else if (x - r.left > r.width * 0.82) next()
-        }}
-      >
+      <div className="stage">
         {chapter === 'Runtime' ? (
           <RuntimeChapter runtime={s.runtime!} />
         ) : chapter === 'Top prompts' ? (
@@ -495,7 +444,7 @@ export function Story({
             rows={s.topPrompts!}
             excerpts={excerpts}
             demo={isDemo}
-            quiz={{ asking, guess: answers[chapter], answer }}
+            quiz={quiz}
           />
         ) : (
           <Page
@@ -503,62 +452,17 @@ export function Story({
             chapter={chapter}
             s={s}
             data={data}
-            quiz={{ asking, guess: answers[chapter], answer }}
+            quiz={quiz}
           />
         )}
       </div>
-      <div className="controls">
-        <button className="round" disabled={!idx} onClick={() => go(idx - 1)} aria-label="Back">
-          <ArrowLeft size={19} />
-        </button>
-        <div className="segments">
-          {names.map((n, k) => (
-            <button
-              key={n}
-              aria-label={'Go to ' + n}
-              title={n}
-              aria-current={k === idx ? 'step' : undefined}
-              onClick={() => go(k)}
-            >
-              <span>
-                <i
-                  ref={idx === k ? prog : undefined}
-                  style={{
-                    transform:
-                      'scaleX(' +
-                      (k < idx
-                        ? 1
-                        : k === idx
-                          ? asking || paused
-                            ? 1
-                            : elapsed.current / duration
-                          : 0) +
-                      ')',
-                  }}
-                />
-              </span>
-            </button>
-          ))}
-        </div>
-        <button
-          className="round"
-          aria-label={asking ? 'Reveal and play story' : paused ? 'Play story' : 'Pause story'}
-          onClick={toggle}
-        >
-          {asking || paused ? (
-            <Play size={15} fill="currentColor" />
-          ) : (
-            <Pause size={15} fill="currentColor" />
-          )}
-        </button>
-        <button
-          className="round advance"
-          onClick={next}
-          aria-label={idx === names.length - 1 ? 'Share summary' : 'Next'}
-        >
-          {idx === names.length - 1 ? <Share size={17} /> : <ArrowRight size={18} />}
-        </button>
-      </div>
+      <StepControls
+        labels={names}
+        index={idx}
+        select={go}
+        next={next}
+        action={last ? 'Share' : asking ? 'Show answer' : 'Next'}
+      />
     </main>
   )
 }

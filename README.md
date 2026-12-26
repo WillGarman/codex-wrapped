@@ -1,6 +1,6 @@
 # Codex Wrapped
 
-[Open codexwrapped.com](https://codexwrapped.com) to turn a calendar year of local Codex activity into a story of up to eight chapters and a shareable image.
+[Open codexwrapped.com](https://codexwrapped.com) to turn a calendar year of local Codex activity into a story of up to nine chapters and a shareable image.
 
 ![Codex Wrapped sample recap](public/preview.png)
 
@@ -8,7 +8,9 @@
 
 Choose a year and click **Open sessions**. Select the sessions folder in your Codex home, usually `~/.codex/sessions`. You can also run the [Codex skill](docs/skill.md) or the [standalone Node exporter](docs/collector.md) to include archived sessions. Drop the summary JSON onto the site. The demo uses synthetic data. Open a shared card and select **Open sessions** to compare the two recaps locally.
 
-Select a number on the landing page to preview prompts, streaks, subagents or runtime for the selected year. The blue key opens the session picker. Use the arrow keys, tap the sides or swipe to change chapters. The opening calendar unfolds into your longest streak. The story pauses for up to three optional guesses about your peak month, highest-token prompt and most-used model. Pick a key or choose **Show answer**. Guesses stay in the current story and never appear in a share card. The playback control pauses the story. Reduced-motion users start paused. The last chapter opens a card editor with up to five layouts, five palettes and three export sizes.
+Select a number on the landing page to preview prompts, streaks, subagents or runtime for the selected year. The blue key opens the session picker. Scroll down to **How it works** for a rotating three-part guide. The guide pauses off screen and with reduced motion, and you can select a step directly.
+
+Use **Back**, **Next**, the arrow keys or the chapter markers to move through the recap. Each card stays open after its animation. For the three optional questions, pick an answer or choose **Show answer**, then use **Next** when ready. Closing the share editor returns to the same chapter. Guesses stay in the current story and never appear in a share card.
 
 On **Top prompts**, choose **Show prompt text** to see local excerpts. Pick A, B or C to reveal the ranking. The counts cover each prompt’s main agent turn, including cached input. Reports from the skill or command line show the ranking by date and model without excerpts. The chapter only appears with attributable usage.
 
