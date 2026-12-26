@@ -232,6 +232,10 @@ test('opens the demo, navigates chapters, and closes it with the keyboard', asyn
 
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('heading', { name: 'days in a row' })).toBeVisible()
+  // Reduced motion skips both the camera move and the ignition.
+  await expect(page.locator('.calendar[data-motion]')).toHaveCount(0)
+  await expect(page.locator('.heat')).toHaveAttribute('opacity', '0')
+  await expect(page.locator('.runDay text[opacity="1"]')).toHaveCount(16)
   await expect(page.getByRole('button', { name: 'Go to Streak' })).toHaveAttribute(
     'aria-current',
     'step',
@@ -518,6 +522,82 @@ test('the imported token month wins even when prompts peak in a different month'
   await expect(page.locator('.calendarHint')).not.toContainText('picked')
 })
 
+test('rounded date keys retain their proportions when the streak wraps on a phone', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
+  await page.keyboard.press('ArrowRight')
+  const tile = page.locator('.runDay').first()
+  const proportions = () =>
+    tile.evaluate((el) => {
+      const { width, height } = el.getBoundingClientRect()
+      return width / height
+    })
+  await expect(tile.locator('.cap')).toHaveAttribute('d', /Q/)
+  const desktop = await proportions()
+  expect(desktop).toBeGreaterThan(0.96)
+  expect(desktop).toBeLessThan(1.16)
+  await page.setViewportSize({ width: 375, height: 730 })
+  await expect.poll(proportions).toBeCloseTo(desktop, 2)
+  await expect(page.locator('.runDay')).toHaveCount(16)
+  for (const date of await page.locator('.runDay').all())
+    await expect(date).toBeInViewport({ ratio: 1 })
+})
+
+test('the opening counts up and the streak ignites in date order', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install({ time: today })
+  await page.clock.pauseAt(new Date(today.getTime() + 1000))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
+  const camera = page.locator('.calendar > svg')
+  const count = () =>
+    page.locator('.promptCount').evaluate((el) => Number(el.textContent!.replaceAll(',', '')))
+  await page.clock.fastForward(350)
+  await expect(camera).not.toHaveAttribute('viewBox', '0 0 900 316')
+  await expect(page.locator('.startGlyph')).toHaveAttribute('opacity', '1')
+  await page.clock.fastForward(1000)
+  const mid = await count()
+  expect(mid).toBeGreaterThan(0)
+  await page.clock.fastForward(1900)
+  expect(await count()).toBeGreaterThan(mid)
+  await expect(camera).toHaveAttribute('viewBox', '0 0 900 316')
+  await expect(page.locator('.calendarHint')).toContainText('busiest day')
+
+  await page.keyboard.press('ArrowRight')
+  const orangeDates = () =>
+    page.locator('.runDay').evaluateAll((cells) =>
+      cells
+        .filter((cell) => {
+          const [r, , b] = getComputedStyle(cell.querySelector('.cap')!)
+            .fill.match(/\d+/g)!
+            .map(Number)
+          return r > b
+        })
+        .map((cell) => Number(cell.textContent))
+        .sort((a, b) => a - b),
+    )
+  await page.clock.fastForward(1200)
+  expect(await orangeDates()).toEqual([])
+  await page.clock.fastForward(270)
+  expect(await orangeDates()).toEqual([12])
+  await expect(page.locator('.heat')).not.toHaveAttribute('opacity', '0')
+  await page.clock.fastForward(1250)
+  const lit = await orangeDates()
+  expect(lit.length).toBeGreaterThan(1)
+  expect(lit.length).toBeLessThan(16)
+  expect(lit).toEqual(Array.from({ length: lit.length }, (_, i) => 12 + i))
+  await page.clock.fastForward(3000)
+  expect(await orangeDates()).toHaveLength(16)
+  await expect(page.locator('.heat')).toHaveAttribute('opacity', '0')
+  await expect(page.locator('.calendarHint')).toHaveText('Jan 12 – Jan 27')
+  await page.keyboard.press('ArrowLeft')
+  await page.clock.fastForward(1200)
+  expect(await orangeDates()).toEqual([])
+  await expect(page.locator('.calendarHint')).toContainText('busiest day')
+})
+
 test('the original calendar cells unfold and return, including interrupted motion', async ({
   page,
 }) => {
@@ -525,6 +605,7 @@ test('the original calendar cells unfold and return, including interrupted motio
   await page.goto('/')
   await page.getByRole('button', { name: 'View example' }).click()
   await page.getByRole('button', { name: 'Pause story' }).click()
+  await expect(page.locator('.calendar > svg')).toHaveAttribute('viewBox', '0 0 900 316')
   const day = await page.locator('.runDay').first().elementHandle()
   const scale = () => day!.evaluate((el) => (el as SVGGraphicsElement).getCTM()!.a)
   const start = await scale()

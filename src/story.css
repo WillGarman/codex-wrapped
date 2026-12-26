@@ -76,7 +76,7 @@
 .calendar {
   margin-top: clamp(24px, 4svh, 50px);
 }
-.calendar svg,
+.calendar > svg,
 .routes svg {
   width: 100%;
   display: block;
@@ -270,9 +270,8 @@
   .timeline {
     width: 88%;
   }
-  .calendar svg {
+  .calendar > svg {
     margin: 58px 0 40px;
-    transform: scaleY(1.36);
   }
   .columns span {
     font-size: 11px;
@@ -422,50 +421,47 @@
   }
 }
 
-.calendar .otherDay {
-  transition: opacity 0.46s ease;
-}
-.showingRun .otherDay {
-  opacity: 0;
+.calendar > svg[data-motion] {
   pointer-events: none;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      black var(--feather),
+      black calc(100% - var(--feather)),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      black var(--feather),
+      black calc(100% - var(--feather)),
+      transparent
+    );
+  mask-composite: intersect;
 }
+.showingRun .otherDay,
 .runGuides,
-.runDay text {
-  opacity: 0;
+.runDay text,
+.halo {
   pointer-events: none;
-  transition: opacity 0.18s;
 }
-.showingRun .runGuides {
-  opacity: 1;
-  transition: opacity 0.55s 0.7s;
+.promptCount {
+  font-variant-numeric: tabular-nums;
 }
-.showingRun .runDay text {
-  opacity: 1;
-  transition: opacity 0.3s 0.88s;
+.chapter:has(.calendar[data-motion='opening']) .chapterTitle > div,
+.calendar[data-motion='opening'] .calendarHint {
+  animation-delay: 0.51s;
 }
-.runDay .cap,
-.runDay .wall {
-  transition:
-    fill 0.38s,
-    stroke-width 0.38s;
-}
-.showingRun .runDay .cap {
-  fill: #1676fb;
-  stroke-width: 0.27;
-}
-.showingRun .runDay .wall {
-  fill: #0f57d2;
-  stroke-width: 0.27;
-}
-.showingRun .runDay {
-  transition: translate 0.2s ease;
+.chapter:has(.calendar[data-motion='opening']) .chapterTitle p {
+  animation-delay: 2.15s;
 }
 @media (hover: hover) {
-  .calendar g:hover .cap {
+  .calendar > svg:not([data-motion]) g:hover .cap {
     fill: #112a4d;
   }
-  .showingRun .runDay:hover {
-    translate: 0 -4px;
+  .showingRun > svg:not([data-motion]) .runDay:hover .cap {
+    fill: #dc4300;
   }
 }
 

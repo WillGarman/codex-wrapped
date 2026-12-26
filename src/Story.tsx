@@ -192,6 +192,7 @@ function Page({
   data: RecapData
   quiz: Quiz
 }) {
+  const counter = useRef<HTMLSpanElement>(null)
   const { d, monthly, tokens, peak, models, questions } = data
   const { asking, guess } = quiz
   const h = d.peakHour
@@ -209,7 +210,7 @@ function Page({
       value: s.prompts,
       title: s.prompts === 1 ? 'prompt' : 'prompts',
       desc: count(s.sessions, 'session') + ' across ' + count(d.activeDays, 'day'),
-      chart: <Calendar s={s} streak={false} />,
+      chart: <Calendar s={s} streak={false} counter={counter} />,
     },
     Streak: {
       value: d.streak,
@@ -306,12 +307,18 @@ function Page({
     <article className={'chapter' + (asking ? ' question' : '')}>
       <div className="chapterTitle" aria-live="polite" aria-atomic="true">
         <div key={chapter + '-' + asking}>
-          <h2>
+          <h2 aria-label={chapter === 'Prompts' ? val + ' ' + content.title : undefined}>
             {asking ? (
               questions[chapter]
             ) : (
               <>
-                <span>{val}</span>
+                {chapter === 'Prompts' ? (
+                  <span className="promptCount" ref={counter} aria-hidden="true">
+                    {val}
+                  </span>
+                ) : (
+                  <span>{val}</span>
+                )}
                 {content.title && ' ' + content.title}
               </>
             )}
@@ -350,7 +357,7 @@ export function Story({
   const prog = useRef<HTMLElement>(null)
   const startX = useRef<number | null>(null)
   const elapsed = useRef(0)
-  const duration = 6800
+  const duration = chapter === 'Streak' ? 7800 : 6800
   function answer(choice: string | null) {
     if (!asking) return
     elapsed.current = 0
