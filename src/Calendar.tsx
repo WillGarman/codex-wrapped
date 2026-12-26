@@ -79,18 +79,16 @@ export function Calendar({
   s,
   streak,
   holding = false,
-  openingDay,
   counter,
 }: {
   s: Summary
   streak: boolean
   holding?: boolean
-  openingDay?: string
   counter?: RefObject<HTMLSpanElement | null>
 }) {
   const { days, first, end } = useMemo(() => calendar(s), [s])
   const max = Math.max(1, ...Object.values(s.days))
-  const peakDay = useMemo(() => derive(s).peakDay, [s])
+  const { firstDay, peakDay } = useMemo(() => derive(s), [s])
   const surface = useRef<SVGSVGElement>(null)
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 600px)').matches)
   useLayoutEffect(() => {
@@ -135,7 +133,7 @@ export function Calendar({
       layout,
       streak,
       holding,
-      openingDay,
+      openingDay: firstDay,
       count: counter?.current ?? null,
       hint: hint.current!,
       hintText,
@@ -143,7 +141,7 @@ export function Calendar({
       number: (n) => (n > 99999 ? compact(n) : n.toLocaleString('en-US')),
       date: day,
     })
-  }, [tiles, layout, streak, holding, openingDay, counter, hintText, s.prompts])
+  }, [tiles, layout, streak, holding, firstDay, counter, hintText, s.prompts])
 
   return (
     <div className={'calendar' + (streak ? ' showingRun' : '')}>
@@ -202,7 +200,7 @@ export function Calendar({
                 {Number(key.slice(-2))}
               </text>
             )}
-            {(openingDay ? key === openingDay : i === 0) && (
+            {key === firstDay && (
               <path
                 className="startGlyph"
                 d="M-3 -2l2 2-2 2M.5 2H3.5"

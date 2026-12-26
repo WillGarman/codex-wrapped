@@ -198,14 +198,12 @@ function Narration({ line }: { line: StoryLine }) {
 function Page({
   chapter,
   cue,
-  narrated,
   s,
   data,
   quiz,
 }: {
   chapter: Exclude<Chapter, 'Top prompts' | 'Runtime'>
   cue?: StoryLine
-  narrated: boolean
   s: Summary
   data: RecapData
   quiz: Quiz
@@ -235,28 +233,13 @@ function Page({
       value: s.prompts,
       title: plural(s.prompts, 'prompt'),
       desc: '',
-      chart: (
-        <Calendar
-          s={s}
-          streak={false}
-          openingDay={narrated ? d.firstDay : undefined}
-          holding={!!cue}
-          counter={counter}
-        />
-      ),
+      chart: <Calendar s={s} streak={false} holding={!!cue} counter={counter} />,
     },
     Streak: {
       value: d.streak,
       title: d.streak === 1 ? 'day' : 'days in a row',
       desc: '',
-      chart: (
-        <Calendar
-          s={s}
-          streak={!cue || zooming}
-          openingDay={narrated ? d.firstDay : undefined}
-          counter={counter}
-        />
-      ),
+      chart: <Calendar s={s} streak={!cue || zooming} counter={counter} />,
     },
     'Peak month': {
       value: month,
@@ -379,7 +362,6 @@ export function Progress({
 export function Story({
   s,
   isDemo,
-  narrated,
   position,
   startAt = 'Prompts',
   excerpts,
@@ -388,7 +370,6 @@ export function Story({
 }: {
   s: Summary
   isDemo: boolean
-  narrated: boolean
   position?: StoryPosition
   startAt?: Chapter
   excerpts?: string[]
@@ -401,13 +382,12 @@ export function Story({
   )
   const [idx, setIdx] = useState(() => Math.max(0, names.indexOf(position?.chapter ?? startAt)))
   const chapter = names[idx]
-  const lines = useMemo(() => (narrated ? storyLines(s, data.d) : undefined), [narrated, s, data])
+  const lines = useMemo(() => storyLines(s, data.d), [s, data.d])
   const furthest = useRef(position?.furthest ?? idx)
   const [reading, setReading] = useState(
-    () =>
-      narrated && !position && idx === 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    () => !position && idx === 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
-  const cue = reading ? lines?.[chapter] : undefined
+  const cue = reading ? lines[chapter] : undefined
   useEffect(() => {
     if (!cue) return
     const timer = window.setTimeout(() => setReading(false), cue.duration)
@@ -442,7 +422,7 @@ export function Story({
       (idx === 3 && n === 2 && Object.hasOwn(answers, 'Peak month'))
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     const change = () => {
-      setReading(narrated && !reduced && n > furthest.current)
+      setReading(!reduced && n > furthest.current)
       furthest.current = Math.max(furthest.current, n)
       setIdx(n)
     }
@@ -481,7 +461,7 @@ export function Story({
   })
   return (
     <main
-      className={narrated ? 'theater narrated' : 'theater'}
+      className="theater"
       tabIndex={-1}
       aria-label={(isDemo ? 'Example recap for ' : 'Your recap for ') + s.year}
       onClick={tap}
@@ -539,7 +519,6 @@ export function Story({
             key={idx < 2 ? 'opening' : idx < 4 ? 'time' : idx}
             chapter={chapter}
             cue={cue}
-            narrated={narrated}
             s={s}
             data={data}
             quiz={quiz}

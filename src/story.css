@@ -381,7 +381,9 @@
 .promptCount {
   font-variant-numeric: tabular-nums;
 }
-.chapter:has(.calendar[data-motion='opening']) .chapterTitle > div,
+.chapter:has(.calendar[data-motion='opening']) .chapterTitle > div {
+  animation-delay: 0.21s;
+}
 .calendar[data-motion='opening'] .calendarHint {
   animation-delay: 0.51s;
 }
@@ -674,8 +676,8 @@
   }
 }
 
-.narrated .chapter:has(.calendar) .chapterTitle,
-.narrated .chapter:has(.routes) .chapterTitle {
+.chapter:has(.calendar) .chapterTitle,
+.chapter:has(.routes) .chapterTitle {
   display: grid;
   align-items: center;
   min-height: clamp(100px, min(13vw, 18svh), 210px);
@@ -697,16 +699,13 @@
 .telling .clock {
   pointer-events: none;
 }
-.narrated .chapter:has(.routes) .chapterTitle {
+.chapter:has(.routes) .chapterTitle {
   min-height: clamp(122px, min(14vw, 21svh), 215px);
-}
-.narrated .chapter:has(.calendar[data-motion='opening']) .chapterTitle > div {
-  animation-delay: 0.21s;
 }
 .telling .tokenBar {
   animation-play-state: paused;
 }
-.narrated .chapter:not(.telling) .tokenSplit {
+.chapter:not(.telling) .tokenSplit {
   animation: settle 0.6s ease-out backwards;
 }
 .telling .routes svg {

@@ -158,7 +158,7 @@ type Settings = {
   layout: Layout
   streak: boolean
   holding: boolean
-  openingDay?: string
+  openingDay: string
   count: HTMLSpanElement | null
   hint: HTMLDivElement
   prompts: number
@@ -192,7 +192,7 @@ export function animateCalendar({
   const heat = svg.querySelector<SVGSVGElement>('.heat')!
   const halo = svg.querySelector<SVGEllipseElement>('.halo')!
   const days = [...tiles].sort((a, b) => a.i - b.i)
-  const start = openingDay ? days.findIndex((day) => day.key === openingDay) : 0
+  const start = days.findIndex((day) => day.key === openingDay)
   const run = days.filter((cell) => cell.rank >= 0)
   const length = run.length
   const timing = streakTiming(length)

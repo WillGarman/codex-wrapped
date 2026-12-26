@@ -488,6 +488,8 @@ test('raised tiles keep a fixed footprint for the whole animation', async ({ pag
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await page.getByRole('button', { name: 'View example' }).click()
+  await clickSide(page, 'right')
+  await expect(page.locator('.promptCount')).toBeVisible()
   const inspect = () =>
     page.locator('.calendar svg > g').evaluateAll((groups) =>
       groups.map((g) => {
@@ -618,6 +620,7 @@ test('the opening counts up and the streak ignites in date order', async ({ page
   await page.clock.fastForward(350)
   await expect(camera).not.toHaveAttribute('viewBox', '0 0 900 316')
   await expect(page.locator('.startGlyph')).toHaveAttribute('opacity', '1')
+  await page.getByRole('button', { name: 'Reveal Prompts' }).click()
   await page.clock.fastForward(1000)
   const mid = await count()
   expect(mid).toBeGreaterThan(0)
@@ -627,6 +630,7 @@ test('the opening counts up and the streak ignites in date order', async ({ page
   await expect(page.locator('.calendarHint')).toHaveText('Busiest day · Nov 3 · 38 prompts')
 
   await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: 'Reveal Streak' }).click()
   const orangeDates = () =>
     page.locator('.runDay').evaluateAll((cells) =>
       cells
@@ -668,11 +672,13 @@ test('the original calendar cells unfold and return, including interrupted motio
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await page.getByRole('button', { name: 'View example' }).click()
+  await clickSide(page, 'right')
   await expect(page.locator('.calendar > svg')).toHaveAttribute('viewBox', '0 0 900 316')
   const day = await page.locator('.runDay').first().elementHandle()
   const scale = () => day!.evaluate((el) => (el as SVGGraphicsElement).getCTM()!.a)
   const start = await scale()
   await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: 'Reveal Streak' }).click()
   await page.waitForTimeout(580)
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowRight')
@@ -1161,13 +1167,14 @@ test('a preview client receives the card HTML and both images without running th
   expect((await request.get('/share/invalid-card')).status()).toBe(404)
 })
 
-test('story preview holds the opening key, counts up, and waits for a tap after each reveal', async ({
+test('the default example holds the opening key, counts up, and waits for a tap after each reveal', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.install({ time: today })
   await page.clock.pauseAt(new Date(today.getTime() + 1000))
-  await page.goto('/?story=demo')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View example' }).click()
   await expectChapter(page, 'Prompts')
   await expect(page.locator('.theater header > *')).toHaveText(['Codex Wrapped', 'Share'])
   const line = page.locator('.storyLine')
@@ -1231,13 +1238,13 @@ test('story taps fast-forward a setup, preserve the quiz, and skip setups on rev
   await expect(page.locator('.guessKey')).toHaveCount(0)
 })
 
-test('story preview uses the imported dates and respects reduced motion', async ({ page }) => {
+test('the story respects reduced motion and uses imported dates by default', async ({ page }) => {
   await page.goto('/?story=demo')
   await expectChapter(page, 'Prompts')
   await expect(page.locator('.storyLine')).toHaveCount(0)
   await expect(page.locator('.calendar > svg')).toHaveAttribute('viewBox', '0 0 900 316')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('/?story')
+  await page.goto('/')
   await page.getByRole('button', { name: 'Open sessions' }).click()
   await selectFile(page, 'Import summary JSON', summaryFile())
   await page.getByRole('button', { name: 'View recap' }).click()

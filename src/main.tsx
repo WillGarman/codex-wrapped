@@ -10,7 +10,6 @@ import { demo, derive, type Summary } from './report'
 import { decodeCard, sharePrefix, type Card } from './links'
 
 const query = new URLSearchParams(location.search)
-const storyMode = query.has('story')
 const autoDemo = query.get('story') === 'demo' && location.pathname === '/' && !location.hash
 
 function cardLocation() {
@@ -192,7 +191,6 @@ function App() {
         s={recap.data}
         excerpts={recap.excerpts}
         isDemo={recap.demo}
-        narrated={storyMode}
         startAt={recap.startAt}
         close={home}
         position={recap.position}
