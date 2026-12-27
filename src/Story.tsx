@@ -388,7 +388,7 @@ export function Story({
   startAt?: Chapter
   excerpts?: string[]
   close: () => void
-  share: (position: StoryPosition) => void
+  share: (position: StoryPosition, from: 'shortcut' | 'end') => void
 }) {
   const data = useMemo(() => recapData(s, excerpts), [s, excerpts])
   const names = chapters.filter(
@@ -416,8 +416,8 @@ export function Story({
     if (!asking) return
     setAnswers((a) => ({ ...a, [chapter]: choice }))
   }
-  function openShare() {
-    share({ chapter, answers, total: names.length + 1, furthest: furthest.current })
+  function openShare(from: 'shortcut' | 'end') {
+    share({ chapter, answers, total: names.length + 1, furthest: furthest.current }, from)
   }
   function move(direction: -1 | 1) {
     if (direction === 1 && cue) {
@@ -427,7 +427,7 @@ export function Story({
     if (direction === 1 && asking) return
     const n = idx + direction
     if (n >= names.length) {
-      openShare()
+      openShare('end')
       return
     }
     if (n < 0) return
@@ -505,7 +505,11 @@ export function Story({
       </div>
       <header className="shell topbar">
         <Brand onClick={close} />
-        <button className="shareButton" onClick={openShare} aria-label="Share recap">
+        <button
+          className="shareButton"
+          onClick={() => openShare('shortcut')}
+          aria-label="Share recap"
+        >
           <Share size={16} />
           Share
         </button>

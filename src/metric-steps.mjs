@@ -9,4 +9,10 @@ export const steps = /** @type {const} */ ([
   'logs_ready',
   'summary_loaded',
   'recap_opened',
+  'demo_share_shortcut',
+  'demo_share_clicked',
+  'demo_link_copied',
+  'personal_share_shortcut',
+  'personal_share_clicked',
+  'personal_link_copied',
 ])

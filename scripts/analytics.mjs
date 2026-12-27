@@ -53,7 +53,13 @@ export function queryVisits(rows, { days = 30, sql, now = Date.now() } = {}) {
       count(*) FILTER (WHERE folder_ready) AS built_from_folder,
       count(*) FILTER (WHERE generated) AS built_from_any_logs,
       count(*) FILTER (WHERE summary_loaded) AS loaded_summary,
-      count(*) FILTER (WHERE recap_opened) AS opened_recap
+      count(*) FILTER (WHERE recap_opened) AS opened_recap,
+      count(*) FILTER (WHERE demo_share_shortcut) AS demo_share_shortcut,
+      count(*) FILTER (WHERE demo_share_clicked) AS demo_share_clicked,
+      count(*) FILTER (WHERE demo_link_copied) AS demo_link_copied,
+      count(*) FILTER (WHERE personal_share_shortcut) AS personal_share_shortcut,
+      count(*) FILTER (WHERE personal_share_clicked) AS personal_share_clicked,
+      count(*) FILTER (WHERE personal_link_copied) AS personal_link_copied
       FROM browsers`,
       )
       .get()

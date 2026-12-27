@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { analyticsPreference, startMetrics } from './metrics'
+import { analyticsPreference, startMetrics, track } from './metrics'
 import { Analytics } from '@vercel/analytics/react'
 import { LucideProvider } from 'lucide-react'
 import './base.css'
@@ -142,7 +142,15 @@ function App() {
     return (
       <Share key={cardLocation()} initial={card} home={home} back={home} replay={home} create={create} />
     )
-  if (recap) return <Viewer recap={recap} home={home} create={create} />
+  if (recap)
+    return (
+      <Viewer
+        recap={recap}
+        home={home}
+        create={create}
+        onShareAction={(action) => track(`${recap.demo ? 'demo' : 'personal'}_${action}`)}
+      />
+    )
   return (
     <LucideProvider strokeWidth={1.5} nonScalingStroke>
       {invalid && (

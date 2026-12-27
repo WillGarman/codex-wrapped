@@ -44,7 +44,7 @@ const test = base.extend<{ localNetwork: void; snapshots: Snapshot[] }>({
           })
           for (const step of body.steps)
             expect(step).toMatch(
-              /^(visit|demo_clicked|start|prompt_copied|folder_selected|folder_ready|logs_ready|summary_loaded|recap_opened)$/,
+              /^(visit|demo_clicked|start|prompt_copied|folder_selected|folder_ready|logs_ready|summary_loaded|recap_opened|(demo|personal)_(share_shortcut|share_clicked|link_copied))$/,
             )
           snapshots.push(body)
           await route.fulfill({ status: 204 })
@@ -297,6 +297,7 @@ test('the skill returns a standalone recap with offline replay and share control
     await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
     await expect(page.getByText('2', { exact: true })).toBeVisible()
     await expect(page.locator('html')).not.toContainText(privateMarker)
+    await expect(page.locator('html')).not.toContainText('/api/metrics')
     await page.getByRole('button', { name: 'Share recap' }).click()
     await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
     await page.evaluate(() => {
@@ -1532,6 +1533,78 @@ test.describe('production metrics', () => {
     await flush(page)
     await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit', 'demo_clicked', 'start'])
     expect(snapshots.at(-1)?.view).toBe(snapshots[0].view)
+  })
+
+  test('attributes share clicks and successful copies to the active recap', async ({
+    page,
+    snapshots,
+  }) => {
+    await page.goto('/')
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+    await page.evaluate(() => {
+      Object.defineProperties(navigator, {
+        share: {
+          configurable: true,
+          value: async () => {
+            throw new DOMException('Cancelled', 'AbortError')
+          },
+        },
+        clipboard: { configurable: true, value: undefined },
+      })
+    })
+    await click('View example')
+    await click('Share recap')
+    await click('Share')
+    await click('Copy link')
+    await expect(page.getByRole('textbox', { name: 'Card link' })).toBeVisible()
+    await flush(page)
+    const demo = ['visit', 'demo_clicked', 'demo_share_shortcut', 'demo_share_clicked']
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(demo)
+
+    await page.evaluate(() => {
+      Object.defineProperties(navigator, {
+        share: { value: undefined },
+        clipboard: { value: { writeText: async () => {} } },
+      })
+    })
+    await click('Copy link')
+    await expect(page.getByRole('status')).toHaveText('Link copied')
+    await click('Copy link')
+    await click('See my Wrapped')
+    await selectFile(page, 'Import JSON', summaryFile())
+    await click('View recap')
+    await click('Share recap')
+    await click('Share')
+    await expect(page.getByRole('status')).toHaveText('Link copied')
+    await flush(page)
+    await expect
+      .poll(() => snapshots.at(-1)?.steps)
+      .toEqual([
+        ...demo,
+        'demo_link_copied',
+        'start',
+        'summary_loaded',
+        'recap_opened',
+        'personal_share_shortcut',
+        'personal_share_clicked',
+        'personal_link_copied',
+      ])
+    expect(snapshots.at(-1)?.view).toBe(snapshots[0].view)
+  })
+
+  test('finishing a demo by advancing records no Share click', async ({ page, snapshots }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Preview streak' }).click()
+    await advanceTo(page, 'Share')
+    await flush(page)
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit'])
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })
+    })
+    await page.getByRole('button', { name: 'Copy link' }).click()
+    await expect(page.getByRole('status')).toHaveText('Link copied')
+    await flush(page)
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit', 'demo_link_copied'])
   })
 
   test('separates successful copies, selections, folder builds and repeat visits', async ({

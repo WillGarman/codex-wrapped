@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
 import { metrics } from '../server/metrics.mjs'
 import { queryVisits } from '../scripts/analytics.mjs'
+import { steps } from '../src/metric-steps.mjs'
 
 const origin = 'https://codexwrapped.com'
 const endpoint = origin + '/api/metrics'
@@ -60,6 +61,20 @@ test('rejects untrusted origins, extra fields, free text and invalid flows befor
     post({ ...snapshot, steps: ['visit', 'start', 'prompt_copied', 'recap_opened'] }),
     post({ ...snapshot, steps: ['visit', 'folder_selected'] }),
     post({ ...snapshot, steps: ['visit', 'demo_clicked', 'prompt_copied'] }),
+    post({ ...snapshot, steps: ['visit', 'demo_clicked', 'personal_share_clicked'] }),
+    post({
+      ...snapshot,
+      steps: ['visit', 'start', 'folder_selected', 'folder_ready', 'personal_link_copied'],
+    }),
+    post({
+      ...snapshot,
+      steps: ['visit', 'start', 'summary_loaded', 'personal_share_shortcut', 'recap_opened'],
+    }),
+    post({
+      ...snapshot,
+      steps: ['visit', 'demo_link_copied'],
+      url: 'https://example.com/share/test',
+    }),
     post(snapshot, { origin: 'https://other.example' }),
     post(snapshot, { origin: 'null' }),
     post(snapshot, { 'sec-fetch-site': 'cross-site' }),
@@ -119,6 +134,48 @@ test('demo clicks stand alone or accompany onboarding without inflating recap to
   assert.equal(totals.built_from_any_logs, 0)
   assert.equal(totals.opened_recap, 0)
   assert.equal(queryVisits(rows, { sql: 'SELECT sum(start) AS n FROM visits' })[0].n, 2)
+})
+
+test('share actions retain their own source across demos, previews and personal recaps', async () => {
+  const blobs = []
+  const store = {
+    async put(pathname) {
+      blobs.push({ pathname, uploadedAt: new Date() })
+    },
+    async list() {
+      return { blobs }
+    },
+  }
+  const paths = [
+    ['visit', 'demo_share_shortcut', 'demo_link_copied'],
+    ['visit', 'start', 'summary_loaded', 'recap_opened', 'personal_share_clicked'],
+    [
+      'visit',
+      'demo_clicked',
+      'demo_share_clicked',
+      'start',
+      'logs_ready',
+      'recap_opened',
+      'personal_link_copied',
+    ],
+    steps, // Even a visit with every milestone must fit the request size limit.
+  ]
+  for (const path of paths) {
+    const req = post({ browser: randomUUID(), view: randomUUID(), steps: path })
+    assert.equal((await metrics(req, store, env)).status, 204)
+  }
+  const rows = await (await metrics(get(), store, env)).json()
+  assert.deepEqual(
+    rows.map((row) => row.steps),
+    paths,
+  )
+  const totals = queryVisits(rows)
+  assert.equal(totals.demo_share_shortcut, 2)
+  assert.equal(totals.demo_share_clicked, 2)
+  assert.equal(totals.demo_link_copied, 2)
+  assert.equal(totals.personal_share_shortcut, 1)
+  assert.equal(totals.personal_share_clicked, 2)
+  assert.equal(totals.personal_link_copied, 2)
 })
 
 test('private snapshots expire, paginate and merge once per page even in reverse order', async () => {
@@ -188,6 +245,12 @@ test('counts unique browsers per path, handles overlap and separates reloads fro
     built_from_any_logs: 1,
     loaded_summary: 1,
     opened_recap: 2,
+    demo_share_shortcut: 0,
+    demo_share_clicked: 0,
+    demo_link_copied: 0,
+    personal_share_shortcut: 0,
+    personal_share_clicked: 0,
+    personal_link_copied: 0,
   })
   assert.equal(
     queryVisits(rows, { sql: 'SELECT count(*) AS n FROM visits WHERE generated' })[0].n,

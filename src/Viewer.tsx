@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { Story, type StoryPosition } from './Story'
-import { Share } from './Share'
+import { Share, type CardAction } from './Share'
 import { derive, type Summary } from './report'
 import type { Card } from './links'
 import type { PreviewChapter } from './Landing'
@@ -36,10 +36,12 @@ export function Viewer({
   recap,
   home,
   create,
+  onShareAction,
 }: {
   recap: Recap
   home: () => void
   create: () => void
+  onShareAction?: (action: 'share_shortcut' | CardAction) => void
 }) {
   const [startAt, setStartAt] = useState(recap.startAt)
   const [editor, setEditor] = useState<{
@@ -56,6 +58,7 @@ export function Viewer({
     return (
       <Share
         initial={editor.card}
+        onAction={onShareAction}
         stepCount={editor.position.total}
         home={home}
         back={(card) => setEditor({ ...editor, card, open: false })}
@@ -74,7 +77,8 @@ export function Viewer({
       startAt={startAt}
       close={home}
       position={editor?.position}
-      share={(position) => {
+      share={(position, from) => {
+        if (from === 'shortcut') onShareAction?.('share_shortcut')
         const card =
           editor?.position.chapter === position.chapter
             ? editor.card

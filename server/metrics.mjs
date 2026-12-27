@@ -10,10 +10,11 @@ const hash = (value) => createHash('sha256').update(value).digest('hex')
 function valid(path) {
   if (!Array.isArray(path) || path[0] !== 'visit' || path.length > steps.length) return false
   if (new Set(path).size !== path.length || !path.every((s) => steps.includes(s))) return false
-  // The demo button can be used independently of the import dialog.
-  const onboarding = path.find((s) => s !== 'visit' && s !== 'demo_clicked')
+  // A demo can also start from a chapter preview without a View example click.
+  const onboarding = path.find((s) => s !== 'visit' && !s.startsWith('demo_'))
   if (onboarding && onboarding !== 'start') return false
   const before = (step, other) => path.includes(step) && path.indexOf(step) < path.indexOf(other)
+  if (path.some((s) => s.startsWith('personal_') && !before('recap_opened', s))) return false
   if (path.includes('folder_ready') && !before('folder_selected', 'folder_ready')) return false
   return (
     !path.includes('recap_opened') ||

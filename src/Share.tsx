@@ -16,6 +16,7 @@ import { CardDeck } from './CardDeck'
 import { Progress } from './Story'
 import './share.css'
 
+export type CardAction = 'share_clicked' | 'link_copied'
 type Props = {
   initial: Card
   stepCount?: number
@@ -23,8 +24,9 @@ type Props = {
   back: (card: Card) => void
   replay: () => void
   create: () => void
+  onAction?: (action: CardAction) => void
 }
-export function Share({ initial, stepCount, home, back, replay, create }: Props) {
+export function Share({ initial, stepCount, home, back, replay, create, onAction }: Props) {
   const [card, setCard] = useState(initial)
   const [png, setPng] = useState<Blob | null>()
   const [note, setNote] = useState('')
@@ -63,10 +65,12 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
   async function copy() {
     try {
       await navigator.clipboard.writeText(url)
-      setNote('Link copied')
     } catch {
       setFallback(url)
+      return
     }
+    setNote('Link copied')
+    onAction?.('link_copied')
   }
   function download() {
     if (!png) return
@@ -78,6 +82,7 @@ export function Share({ initial, stepCount, home, back, replay, create }: Props)
     setTimeout(() => URL.revokeObjectURL(href), 30000)
   }
   async function share() {
+    onAction?.('share_clicked')
     if (!navigator.share) return copy()
     const title = 'Codex Wrapped ' + card.year
     try {

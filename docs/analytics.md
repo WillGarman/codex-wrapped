@@ -1,4 +1,4 @@
-# Query onboarding
+# Query onboarding and sharing
 
 Run from a trusted checkout on the machine with the read key. Node 22.18+ runs the SQL locally in an in-memory SQLite database. The API never accepts SQL.
 
@@ -13,6 +13,20 @@ The default report covers the last 30 days. `views` counts page loads. All other
 `clicked_demo` counts browsers that clicked **View example** on the landing page. The journey records `demo_clicked` once per page. Direct demo links and individual chapter previews are excluded. Demo clicks alone leave the onboarding and generation counts unchanged.
 
 `copied_prompt` counts successful clipboard writes. `chose_folder` counts nonempty folder selections, including failed imports. `tried_both` counts browsers that did both, even across visits. `built_from_folder` requires a successful local build. `built_from_any_logs` also includes loose session files. Opening a saved JSON summary counts separately. An offline skill run sends nothing, so a copy cannot confirm a build.
+
+## Sharing
+
+Each action has a demo and personal column in both the report and the `visits` table. The source comes from the recap on screen at the time of the click. One browser can appear in both groups.
+
+| Action | Demo | Personal Wrapped |
+| --- | --- | --- |
+| Click Share in the story header | `demo_share_shortcut` | `personal_share_shortcut` |
+| Click Share on the final card | `demo_share_clicked` | `personal_share_clicked` |
+| Successfully copy a card link | `demo_link_copied` | `personal_link_copied` |
+
+Advancing from the last chapter opens the card without counting a click. A Share click counts even if the person cancels the share sheet. When the browser lacks native sharing, Share can also copy the link. A successful fallback records both actions. The app can only confirm its own clipboard writes. The report excludes manual copies, share destinations and the links themselves.
+
+Chapter previews use demo cards. Recaps opened from local logs or imported summaries use personal cards. Direct demo URLs, incoming card URLs and the standalone offline player skip analytics.
 
 ## Custom queries
 
