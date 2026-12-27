@@ -48,7 +48,7 @@ export async function readFiles(
   year: number,
   progress: (percent: number) => void,
   signal: AbortSignal,
-): Promise<ImportResult> {
+): Promise<ImportResult & { source: ImportRequest['kind'] }> {
   const cancelled = () => new DOMException('Import cancelled.', 'AbortError')
   if (signal.aborted) throw cancelled()
   const request = chooseImport(files, year)
@@ -91,7 +91,13 @@ export async function readFiles(
       }
       stop()
       if (data.kind === 'error') reject(new Error(data.message))
-      else resolve({ report: data.report, skipped: data.skipped, excerpts: data.excerpts })
+      else
+        resolve({
+          source: request.kind,
+          report: data.report,
+          skipped: data.skipped,
+          excerpts: data.excerpts,
+        })
     }
     worker.onerror = (event) => {
       event.preventDefault()

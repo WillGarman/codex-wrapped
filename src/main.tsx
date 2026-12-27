@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { analyticsPreference, startMetrics } from './metrics'
 import { Analytics } from '@vercel/analytics/react'
 import { LucideProvider } from 'lucide-react'
 import './base.css'
@@ -183,10 +184,12 @@ const landingVisit =
   location.pathname === '/' &&
   !location.hash
 
+if (landingVisit) startMetrics()
+
 createRoot(document.querySelector('#root')!).render(
   <>
     <App />
-    {landingVisit && (
+    {landingVisit && analyticsPreference() === 'on' && (
       <Analytics
         route="/"
         path="/"

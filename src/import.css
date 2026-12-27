@@ -246,6 +246,18 @@ kbd {
 .brief p {
   margin-top: 8px;
 }
+.analyticsChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.analyticsChoice input {
+  margin: 0;
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
 .statGrid {
   margin-top: 20px;
   display: grid;

@@ -13,13 +13,15 @@
     "test": "npm run build:tools && node --test tests/*.test.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "analytics": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env.analytics.local scripts/analytics.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
     "@fontsource/ibm-plex-mono": "^6.0.0",
     "@napi-rs/canvas": "1.2.1",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/blob": "^3.0.1",
     "fzstd": "^0.1.1",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

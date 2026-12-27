@@ -14,6 +14,7 @@ import { type Summary, compact, derive } from './report'
 import { type ModalName, YearSelect } from './Landing'
 import { readFiles, type ImportResult } from './read'
 import type { Card } from './links'
+import { analyticsPreference, setAnalytics, track } from './metrics'
 import './import.css'
 
 type Props = {
@@ -127,7 +128,15 @@ export function Panel({
     </dialog>
   )
 }
-function CopyBlock({ value, mode }: { value: string; mode: 'path' | 'prompt' | 'mobilePrompt' }) {
+function CopyBlock({
+  value,
+  mode,
+  onCopied,
+}: {
+  value: string
+  mode: 'path' | 'prompt' | 'mobilePrompt'
+  onCopied?: () => void
+}) {
   const prompt = mode !== 'path'
   const mobile = mode === 'mobilePrompt'
   const text = useRef<HTMLElement>(null)
@@ -141,6 +150,7 @@ function CopyBlock({ value, mode }: { value: string; mode: 'path' | 'prompt' | '
     try {
       await navigator.clipboard.writeText(value)
       setStatus('Copied')
+      onCopied?.()
     } catch {
       if (!text.current) return
       const range = document.createRange()
@@ -179,6 +189,30 @@ function CopyBlock({ value, mode }: { value: string; mode: 'path' | 'prompt' | '
     </div>
   )
 }
+function AnalyticsSettings() {
+  const [preference, change] = useState(analyticsPreference)
+  return (
+    <>
+      <h3>Analytics</h3>
+      <p>
+        Vercel Web Analytics counts landing page views. We use a random browser ID for 30 days to
+        count return visits, prompt copies, import steps and recap opens. We never include file
+        contents, prompts, paths or recap numbers.
+      </p>
+      <label className="analyticsChoice">
+        <input
+          type="checkbox"
+          checked={preference === 'on'}
+          disabled={preference === 'blocked'}
+          onChange={(e) => change(setAnalytics(e.target.checked))}
+        />
+        {preference === 'blocked'
+          ? 'Analytics disabled by your browser'
+          : 'Allow analytics on this browser'}
+      </label>
+    </>
+  )
+}
 function pathForDevice() {
   return /Windows/i.test(navigator.userAgent)
     ? '%USERPROFILE%\\.codex\\sessions'
@@ -197,8 +231,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     setProgress(null)
     setError('')
   }
-  async function start(chosen: File[]) {
+  async function start(chosen: File[], fromFolder = false) {
     if (!chosen.length) return
+    if (fromFolder && !opponent) track('folder_selected')
     reset()
     const controller = new AbortController()
     abort.current = controller
@@ -206,6 +241,14 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     try {
       const r = await readFiles(chosen, year, setProgress, controller.signal)
       if (!controller.signal.aborted) {
+        if (!opponent)
+          track(
+            r.source === 'aggregate'
+              ? 'summary_loaded'
+              : fromFolder
+                ? 'folder_ready'
+                : 'logs_ready',
+          )
         setResult(r)
         change(r.report.year)
       }
@@ -225,6 +268,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     return () => abort.current?.abort()
   }, [files])
   useEffect(() => {
+    if (name === 'start' && !opponent) track('start')
+  }, [name, opponent])
+  useEffect(() => {
     if (name === 'start')
       document.querySelector<HTMLElement>('.panel h2')?.focus({ preventScroll: true })
   }, [name, result, progress === 0, error])
@@ -241,7 +287,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         {...{ webkitdirectory: '' }}
         aria-label="Sessions folder"
         onChange={(e) => {
-          void start(Array.from(e.target.files ?? []))
+          void start(Array.from(e.target.files ?? []), true)
           e.target.value = ''
         }}
       />
@@ -291,11 +337,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
             Your files stay on this device. Reload to clear your recap and any prompt excerpts from
             memory.
           </p>
-          <h3>Page views</h3>
-          <p>
-            Vercel Web Analytics counts landing page visits. We exclude URL parameters, shared
-            cards, imports, answers and recap activity.
-          </p>
+          <AnalyticsSettings />
           <h3>Using the prompt</h3>
           <p>
             Codex saves an offline recap on your computer. Codex sees the output path and totals.
@@ -424,7 +466,13 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         {skipped > 0 && (
           <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
         )}
-        <button className="primary fill" onClick={() => play(r, result.excerpts)}>
+        <button
+          className="primary fill"
+          onClick={() => {
+            if (!opponent) track('recap_opened')
+            play(r, result.excerpts)
+          }}
+        >
           View recap <Play size={16} />
         </button>
         <button className="textbtn center" onClick={reset}>
@@ -467,7 +515,12 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     )
     const promptOption = (
       <div className="importOption">
-        <CopyBlock key={cmd} value={cmd} mode={mobile ? 'mobilePrompt' : 'prompt'} />
+        <CopyBlock
+          key={cmd}
+          value={cmd}
+          mode={mobile ? 'mobilePrompt' : 'prompt'}
+          onCopied={opponent ? undefined : () => track('prompt_copied')}
+        />
         {opponent && <p>Import the JSON here to compare with the {opponent.year} card.</p>}
       </div>
     )

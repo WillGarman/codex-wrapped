@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -5,19 +6,50 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test as base, type FileChooser, type Page } from '@playwright/test'
 
-const baseURL = process.env.BASE_URL || 'http://127.0.0.1:5173'
+const mockProduction = process.env.TEST_METRICS === '1'
+const siteHeaders = Object.fromEntries(
+  JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.map(
+    ({ key, value }: { key: string; value: string }) => [key, value],
+  ),
+)
+const baseURL = mockProduction
+  ? 'https://codexwrapped.com'
+  : process.env.BASE_URL || 'http://127.0.0.1:5173'
 const origin = new URL(baseURL).origin
 const socketOrigin = origin.replace(/^http/, 'ws')
 const privateMarker = 'SYNTHETIC_PRIVATE_MARKER'
 const today = new Date('2026-12-25T12:00:00Z')
 const currentYear = today.getUTCFullYear()
 
-const test = base.extend<{ localNetwork: void }>({
+const production = 'https://codexwrapped.com'
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+type Snapshot = { browser: string; view: string; steps: string[] }
+const test = base.extend<{ localNetwork: void; snapshots: Snapshot[] }>({
+  snapshots: async ({}, use) => use([]),
   localNetwork: [
-    async ({ context }, use) => {
+    async ({ context, snapshots }, use) => {
       const unexpected: string[] = []
       await context.route(/^https?:/, async (route) => {
         const request = route.request()
+        if (origin === production && request.url() === production + '/api/metrics') {
+          const body = request.postDataJSON()
+          const headers = await request.allHeaders()
+          expect(request.method()).toBe('POST')
+          expect(headers.referer).toBeUndefined()
+          expect(headers.cookie).toBeUndefined()
+          expect(body).toEqual({
+            browser: expect.stringMatching(uuid),
+            view: expect.stringMatching(uuid),
+            steps: expect.any(Array),
+          })
+          for (const step of body.steps)
+            expect(step).toMatch(
+              /^(visit|start|prompt_copied|folder_selected|folder_ready|logs_ready|summary_loaded|recap_opened)$/,
+            )
+          snapshots.push(body)
+          await route.fulfill({ status: 204 })
+          return
+        }
         const isRead = ['GET', 'HEAD'].includes(request.method()) && !request.postData()
         if (
           new URL(request.url()).origin !== origin ||
@@ -31,6 +63,14 @@ const test = base.extend<{ localNetwork: void }>({
         // Keep synthetic visits out of the dashboard, even when testing production.
         if (request.url() === 'https://codexwrapped.com/_vercel/insights/script.js') {
           await route.fulfill({ contentType: 'application/javascript', body: '' })
+          return
+        }
+        if (mockProduction) {
+          const path = new URL(request.url()).pathname
+          await route.fulfill({
+            path: join('dist', path === '/' ? 'index.html' : path),
+            headers: siteHeaders,
+          })
           return
         }
         await route.continue()
@@ -983,7 +1023,14 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
   expect(data).toHaveLength(13)
   expect(data.every(Number.isSafeInteger)).toBe(true)
   expect(data).not.toContain(440)
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+  const stored = await page.evaluate(() => ({
+    local: { ...localStorage },
+    session: { ...sessionStorage },
+  }))
+  expect(stored.session).toEqual({})
+  expect(stored.local).toEqual(
+    origin === production ? { 'cw.metrics': expect.stringMatching(/^[0-9a-f-]{36}\/\d{13}$/) } : {},
+  )
 })
 
 test('a summary shows counts without excerpts or a quiz, and missing rankings omit the slide', async ({
@@ -1462,4 +1509,120 @@ test('the story respects reduced motion and uses imported dates by default', asy
   await expect(page.locator('.runDay .startGlyph')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('heading', { name: '7 prompts' })).toBeVisible()
+})
+
+test.describe('production metrics', () => {
+  test.skip(origin !== production, 'Exercise with the production bundle and intercepted requests')
+  const flush = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+
+  test('separates successful copies, selections, folder builds and repeat visits', async ({
+    page,
+    snapshots,
+  }) => {
+    const temp = await mkdtemp(join(tmpdir(), 'codex-metrics-'))
+    try {
+      const sessions = join(temp, 'sessions')
+      await writeSessionFolder(sessions)
+      await page.goto('/?ref=private')
+      const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+      await click('See my Wrapped')
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }),
+      )
+      await click('Copy prompt')
+      await flush(page)
+      await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit', 'start'])
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } }),
+      )
+      await click('Copy folder path')
+      await click('Copy prompt')
+      await click('Copy prompt')
+      await selectFile(page, 'Choose folder', sessions)
+      await click('View recap')
+      await flush(page)
+      await expect
+        .poll(() => snapshots.at(-1)?.steps)
+        .toEqual([
+          'visit',
+          'start',
+          'prompt_copied',
+          'folder_selected',
+          'folder_ready',
+          'recap_opened',
+        ])
+      expect(snapshots.at(-1)?.view).toBe(snapshots[0].view)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'See my Wrapped' })).toBeVisible()
+      await flush(page)
+      await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit'])
+      expect(snapshots.at(-1)?.browser).toBe(snapshots[0].browser)
+      expect(snapshots.at(-1)?.view).not.toBe(snapshots[0].view)
+      await page.evaluate(() =>
+        localStorage.setItem(
+          'cw.metrics',
+          localStorage.getItem('cw.metrics')!.split('/')[0] + '/1',
+        ),
+      )
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'See my Wrapped' })).toBeVisible()
+      await flush(page)
+      await expect.poll(() => snapshots.at(-1)?.browser).not.toBe(snapshots[0].browser)
+    } finally {
+      await rm(temp, { recursive: true, force: true })
+    }
+  })
+
+  test('keeps demo links, opt-outs and Global Privacy Control out of metrics', async ({
+    page,
+    snapshots,
+  }) => {
+    await page.goto('/?story=demo')
+    await expect(page.getByRole('progressbar')).toBeVisible()
+    await flush(page)
+    expect(await page.evaluate(() => localStorage.length)).toBe(0)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Privacy' }).click()
+    const choice = page.getByRole('checkbox', { name: 'Allow analytics on this browser' })
+    await choice.uncheck()
+    await flush(page)
+    expect(await page.evaluate(() => localStorage.getItem('cw.metrics'))).toBe('off')
+    await page.reload()
+    await page.getByRole('button', { name: 'Privacy' }).click()
+    await expect(choice).not.toBeChecked()
+    await expect(page.locator('script[data-sdkn]')).toHaveCount(0)
+    await choice.check()
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }),
+    )
+    await page.reload()
+    await page.getByRole('button', { name: 'Privacy' }).click()
+    await expect(page.getByRole('checkbox')).toBeDisabled()
+    expect(await page.evaluate(() => localStorage.length)).toBe(0)
+    await flush(page)
+    await page.reload()
+    expect(snapshots).toEqual([])
+  })
+
+  test('does not count a loaded summary or an invalid folder as a generated recap', async ({
+    page,
+    snapshots,
+  }) => {
+    const temp = await mkdtemp(join(tmpdir(), 'codex-empty-'))
+    try {
+      await writeFile(join(temp, 'README.txt'), privateMarker)
+      await page.goto('/')
+      await page.getByRole('button', { name: 'See my Wrapped' }).click()
+      await selectFile(page, 'Choose folder', temp)
+      await expect(page.getByRole('alert')).toBeVisible()
+      await selectFile(page, 'Import JSON', summaryFile())
+      await page.getByRole('button', { name: 'View recap' }).click()
+      await flush(page)
+      await expect
+        .poll(() => snapshots.at(-1)?.steps)
+        .toEqual(['visit', 'start', 'folder_selected', 'summary_loaded', 'recap_opened'])
+    } finally {
+      await rm(temp, { recursive: true, force: true })
+    }
+  })
 })

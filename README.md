@@ -25,7 +25,7 @@ The **Runtime** chapter stacks recorded main agent and subagent time, then group
 
 ## Data boundaries
 
-- The recap runs locally and needs no account. On codexwrapped.com, Vercel Web Analytics counts the initial landing page view. It receives the root URL without query parameters. Card links, imports, answers and recap navigation are excluded. The production content security policy allows connections only to the page view endpoint. Local builds and previews skip analytics.
+- The recap runs locally and needs no account. Vercel Web Analytics counts the production landing page view with URL parameters removed. Separately, [first-party analytics](docs/analytics.md) use a random browser ID for 30 days to count return visits, prompt copies, import steps and recap opens. You can turn analytics off in **Privacy**. Global Privacy Control and Do Not Track also disable collection. These events exclude URLs, prompts, file contents, paths, answers and recap stats. Direct demo links, card links, local builds, previews and offline recaps skip both systems.
 - The browser worker returns normalized statistics and, separately, up to three short excerpts held in memory. Excerpts are hidden by default and excluded from reports, cards and links. They may contain private details, so check your screen before revealing them. The Node exporter uses the same collector, reads active and archived sessions and never overwrites its output.
 - The hosted skill downloads a local exporter. Codex sees the output path and counts. The generated HTML embeds your aggregate report, fonts and player. It opens without network access or analytics. Keep that file private if you only want to share a card.
 - Copying a link locally encodes the card’s exact totals and design settings in its URL. Anyone with the link can read or edit the numbers. Links cannot be revoked. They exclude prompts, paths, account details and activity history.
@@ -36,7 +36,7 @@ The **Runtime** chapter stacks recorded main agent and subagent time, then group
 
 Use Node 22.18+ and npm. Run `npm ci` and `npm run dev`. Run `npm test`, `npx tsc --noEmit` and `npm run build`. Use `npx playwright install chromium` then `npx playwright test` with the dev server on port 5173, or set BASE_URL for a preview. Fixtures contain no customer data.
 
-Vercel bundles the offline viewer into the exporter and generates `/skill.md` and the optional skill ZIP before running Vite. The last build step bundles the share renderer with the built HTML and Inter font. Deploy the repository root with the Vite preset. No environment variables are needed. Keep secrets, real session files, generated reports and walkthrough recordings out of Git.
+Vercel bundles the offline viewer into the exporter and generates `/skill.md` and the optional skill ZIP before running Vite. The last build step bundles the share renderer with the built HTML and Inter font. Deploy the repository root with the Vite preset. All recap features work without environment variables. See [analytics setup and queries](docs/analytics.md) for optional production metrics. Keep secrets, real session files, generated reports and walkthrough recordings out of Git.
 
 ## Credits
 
