@@ -14,6 +14,7 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
   return (
     <div
       className="year"
+      onMouseDown={(event) => event.preventDefault()}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) set(false)
       }}
@@ -38,14 +39,13 @@ export function YearSelect({ year, change }: { year: number; change: (y: number)
         }}
       >
         {year}
-        <ChevronDown size={15} strokeWidth={1.8} />
+        <ChevronDown size={15} />
       </button>
       {open && (
         <div className="years">
           {years.map((y) => (
             <button
               key={y}
-              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 set(false)
                 change(y)
@@ -165,7 +165,11 @@ function Keys({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setActive(-1)
               }}
-              onClick={() => (shortcut ? preview(shortcut[0]) : start())}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                if (shortcut) preview(shortcut[0])
+                else start()
+              }}
             />
             {active === i && (
               <span aria-hidden="true">
@@ -213,13 +217,13 @@ export function Landing({
               See my Wrapped <ArrowRight size={18} />
             </button>
             <button className="secondary" onClick={() => play()}>
-              <Play size={15} strokeWidth={2} />
+              <Play size={16} />
               View example
             </button>
           </div>
         </div>
         <button className="down" onClick={showGuide} aria-label="Scroll to how it works">
-          <ChevronDown size={22} strokeWidth={1.75} />
+          <ChevronDown size={22} />
         </button>
       </div>
       <HowItWorks open={open} />

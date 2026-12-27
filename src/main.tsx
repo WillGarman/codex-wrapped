@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
+import { LucideProvider } from 'lucide-react'
 import './base.css'
 import { Landing, currentYear, type ModalName, type PreviewChapter } from './Landing'
 import { ImportPanel } from './Import'
@@ -142,7 +143,7 @@ function App() {
     )
   if (recap) return <Viewer recap={recap} home={home} create={create} />
   return (
-    <>
+    <LucideProvider strokeWidth={1.5} nonScalingStroke>
       {invalid && (
         <div role="alert" className="warning">
           This card link is incomplete.{' '}
@@ -170,7 +171,7 @@ function App() {
         />
       )}
       {drag && !modal && <div className="dropOverlay heavy">Drop your Wrapped JSON</div>}
-    </>
+    </LucideProvider>
   )
 }
 

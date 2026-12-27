@@ -425,7 +425,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
         )}
         <button className="primary fill" onClick={() => play(r, result.excerpts)}>
-          View recap <Play size={17} fill="currentColor" />
+          View recap <Play size={16} />
         </button>
         <button className="textbtn center" onClick={reset}>
           Choose different files
@@ -493,9 +493,9 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
           </div>
         )}
         <div className="panelFoot">
-          <LockKeyhole size={13} /> Files stay local
+          <LockKeyhole size={15} /> Files stay local
           <button onClick={() => single.current?.click()}>
-            <FileJson size={14} /> Import JSON
+            <FileJson size={15} /> Import JSON
           </button>
         </div>
       </>

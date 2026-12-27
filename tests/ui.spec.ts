@@ -496,6 +496,35 @@ test('exports and opens the shared card without exposing detailed history', asyn
   expect(visitor.url()).toBe(origin + '/')
 })
 
+test('landing icons keep the same stroke at different sizes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const year = page.getByRole('button', { name: 'Year 2026' })
+  await year.click()
+  await expect(year).toHaveAttribute('aria-expanded', 'true')
+  await year.click()
+  await expect(year).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('button', { name: 'See my Wrapped' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  const strokes = await page
+    .locator('.landing .lucide > *, .panel .lucide > *')
+    .evaluateAll((shapes) =>
+      shapes.map((shape) => {
+        const style = getComputedStyle(shape)
+        const scale =
+          style.vectorEffect === 'non-scaling-stroke'
+            ? 1
+            : (shape as SVGGraphicsElement).getScreenCTM()!.a
+        return { width: parseFloat(style.strokeWidth) * scale, fill: style.fill }
+      }),
+    )
+  expect(strokes.length).toBeGreaterThan(0)
+  for (const stroke of strokes) {
+    expect(stroke.width).toBeCloseTo(1.5)
+    expect(stroke.fill).toBe('none')
+  }
+})
+
 test('Escape dismisses only the open year selector before the import dialog', async ({ page }) => {
   await page.goto('/')
   const start = page.getByRole('button', { name: 'See my Wrapped' })

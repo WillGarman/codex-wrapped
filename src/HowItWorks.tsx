@@ -77,11 +77,7 @@ export function HowItWorks({ open }: { open: (name: ModalName) => void }) {
               aria-label={paused ? 'Resume explanation' : 'Pause explanation'}
               onClick={() => setPaused(!paused)}
             >
-              {paused ? (
-                <Play size={14} fill="currentColor" />
-              ) : (
-                <Pause size={14} fill="currentColor" />
-              )}
+              {paused ? <Play size={16} /> : <Pause size={16} />}
             </button>
           </div>
         </div>
@@ -92,14 +88,14 @@ export function HowItWorks({ open }: { open: (name: ModalName) => void }) {
       <footer className="shell">
         <button onClick={() => open('help')}>FAQ</button>
         <button onClick={() => open('privacy')}>
-          <LockKeyhole size={14} strokeWidth={1.75} /> Privacy
+          <LockKeyhole size={15} /> Privacy
         </button>
         <a
           href="https://github.com/WillGarman/codex-wrapped"
           target="_blank"
           rel="noopener noreferrer"
         >
-          GitHub <ArrowUpRight size={14} />
+          GitHub <ArrowUpRight size={15} />
         </a>
       </footer>
     </section>
