@@ -45,6 +45,7 @@ export function queryVisits(rows, { days = 30, sql, now = Date.now() } = {}) {
       SELECT browser_id, ${[...milestones, 'generated'].map((name) => 'max(' + name + ') AS ' + name).join(', ')}
       FROM visits GROUP BY browser_id
     ) SELECT
+      count(*) FILTER (WHERE demo_clicked) AS clicked_demo,
       count(*) FILTER (WHERE start) AS started,
       count(*) FILTER (WHERE prompt_copied) AS copied_prompt,
       count(*) FILTER (WHERE folder_selected) AS chose_folder,

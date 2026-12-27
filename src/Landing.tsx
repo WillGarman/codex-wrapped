@@ -2,6 +2,7 @@ import { Brand } from './Brand'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Check, ArrowRight, Play } from 'lucide-react'
 import { HowItWorks } from './HowItWorks'
+import { track } from './metrics'
 import { drawKeys, keyWidth, keyHeight, keyPosition } from './keys'
 export const currentYear = new Date().getFullYear()
 export const years = Array.from(
@@ -216,7 +217,13 @@ export function Landing({
             <button className="primary" onClick={() => open('start')}>
               See my Wrapped <ArrowRight size={18} />
             </button>
-            <button className="secondary" onClick={() => play()}>
+            <button
+              className="secondary"
+              onClick={() => {
+                track('demo_clicked')
+                play()
+              }}
+            >
               <Play size={16} />
               View example
             </button>

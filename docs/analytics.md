@@ -10,6 +10,8 @@ npm run analytics -- --journeys --days 7
 
 The default report covers the last 30 days. `views` counts page loads. All other counts are distinct browser IDs within the requested window. `returning_browsers` counts browsers with another page load at least 30 minutes after their first observed load in the retained history. Quick reloads increase views without immediately counting a return.
 
+`clicked_demo` counts browsers that clicked **View example** on the landing page. The journey records `demo_clicked` once per page. Direct demo links and individual chapter previews are excluded. Demo clicks alone leave the onboarding and generation counts unchanged.
+
 `copied_prompt` counts successful clipboard writes. `chose_folder` counts nonempty folder selections, including failed imports. `tried_both` counts browsers that did both, even across visits. `built_from_folder` requires a successful local build. `built_from_any_logs` also includes loose session files. Opening a saved JSON summary counts separately. An offline skill run sends nothing, so a copy cannot confirm a build.
 
 ## Custom queries
@@ -33,7 +35,7 @@ npm run analytics -- --days 7 --sql '
   FROM visits GROUP BY steps ORDER BY views DESC'
 ```
 
-Each row in `visits` has `browser_id`, `view_id`, `seen_utc` (first received batch, rounded to the minute), `is_return`, and `steps` in first-occurrence order. Boolean columns are `start`, `prompt_copied`, `folder_selected`, `folder_ready`, `logs_ready`, `summary_loaded`, `recap_opened`, and `generated` (either ready flag). Each milestone counts once per page. A browser can represent multiple people and someone using different browsers can appear more than once. Clearing storage resets the ID. To exclude one browser from local reports, set `METRICS_EXCLUDE` to its full hashed `browser_id` in the local key file.
+Each row in `visits` has `browser_id`, `view_id`, `seen_utc` (first received batch, rounded to the minute), `is_return`, and `steps` in first-occurrence order. Boolean columns are `demo_clicked`, `start`, `prompt_copied`, `folder_selected`, `folder_ready`, `logs_ready`, `summary_loaded`, `recap_opened`, and `generated` (either ready flag). Each milestone counts once per page. A browser can represent multiple people and someone using different browsers can appear more than once. Clearing storage resets the ID. To exclude one browser from local reports, set `METRICS_EXCLUDE` to its full hashed `browser_id` in the local key file.
 
 ## Collection and access
 

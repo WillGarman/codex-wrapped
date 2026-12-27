@@ -44,7 +44,7 @@ const test = base.extend<{ localNetwork: void; snapshots: Snapshot[] }>({
           })
           for (const step of body.steps)
             expect(step).toMatch(
-              /^(visit|start|prompt_copied|folder_selected|folder_ready|logs_ready|summary_loaded|recap_opened)$/,
+              /^(visit|demo_clicked|start|prompt_copied|folder_selected|folder_ready|logs_ready|summary_loaded|recap_opened)$/,
             )
           snapshots.push(body)
           await route.fulfill({ status: 204 })
@@ -1514,6 +1514,25 @@ test('the story respects reduced motion and uses imported dates by default', asy
 test.describe('production metrics', () => {
   test.skip(origin !== production, 'Exercise with the production bundle and intercepted requests')
   const flush = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+
+  test('only View example records a demo click, once per page', async ({ page, snapshots }) => {
+    await page.goto('/')
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+    await click('Preview streak')
+    await click('Codex Wrapped home')
+    await flush(page)
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit'])
+    await click('View example')
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit', 'demo_clicked'])
+    await click('Codex Wrapped home')
+    await click('View example')
+    await click('Codex Wrapped home')
+    await click('See my Wrapped')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await flush(page)
+    await expect.poll(() => snapshots.at(-1)?.steps).toEqual(['visit', 'demo_clicked', 'start'])
+    expect(snapshots.at(-1)?.view).toBe(snapshots[0].view)
+  })
 
   test('separates successful copies, selections, folder builds and repeat visits', async ({
     page,

@@ -59,6 +59,7 @@ test('rejects untrusted origins, extra fields, free text and invalid flows befor
     post({ ...snapshot, steps: ['visit', 'start', 'folder_ready'] }),
     post({ ...snapshot, steps: ['visit', 'start', 'prompt_copied', 'recap_opened'] }),
     post({ ...snapshot, steps: ['visit', 'folder_selected'] }),
+    post({ ...snapshot, steps: ['visit', 'demo_clicked', 'prompt_copied'] }),
     post(snapshot, { origin: 'https://other.example' }),
     post(snapshot, { origin: 'null' }),
     post(snapshot, { 'sec-fetch-site': 'cross-site' }),
@@ -90,6 +91,34 @@ test('rejects untrusted origins, extra fields, free text and invalid flows befor
     ).status,
     503,
   )
+})
+
+test('demo clicks stand alone or accompany onboarding without inflating recap totals', async () => {
+  const blobs = []
+  const store = {
+    async put(pathname) {
+      blobs.push({ pathname, uploadedAt: new Date() })
+    },
+    async list() {
+      return { blobs }
+    },
+  }
+  for (const steps of [
+    ['visit', 'demo_clicked'],
+    ['visit', 'demo_clicked', 'start', 'prompt_copied'],
+    ['visit', 'start', 'demo_clicked'],
+  ]) {
+    const data = { ...snapshot, view: randomUUID(), steps }
+    assert.equal((await metrics(post(data), store, env)).status, 204)
+  }
+  const rows = await (await metrics(get(), store, env)).json()
+  const totals = queryVisits(rows)
+  assert.equal(totals.views, 3)
+  assert.equal(totals.clicked_demo, 1)
+  assert.equal(totals.copied_prompt, 1)
+  assert.equal(totals.built_from_any_logs, 0)
+  assert.equal(totals.opened_recap, 0)
+  assert.equal(queryVisits(rows, { sql: 'SELECT sum(start) AS n FROM visits' })[0].n, 2)
 })
 
 test('private snapshots expire, paginate and merge once per page even in reverse order', async () => {
@@ -150,6 +179,7 @@ test('counts unique browsers per path, handles overlap and separates reloads fro
     views: 7,
     browsers: 4,
     returning_browsers: 2,
+    clicked_demo: 0,
     started: 4,
     copied_prompt: 2,
     chose_folder: 2,

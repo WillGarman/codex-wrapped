@@ -196,8 +196,8 @@ function AnalyticsSettings() {
       <h3>Analytics</h3>
       <p>
         Vercel Web Analytics counts landing page views. We use a random browser ID for 30 days to
-        count return visits, prompt copies, import steps and recap opens. We never include file
-        contents, prompts, paths or recap numbers.
+        count return visits, demo clicks, prompt copies, import steps and recap opens. We exclude file
+        contents, prompts, paths and recap numbers.
       </p>
       <label className="analyticsChoice">
         <input
