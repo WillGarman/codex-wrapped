@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Play,
 } from 'lucide-react'
+import { cap, shade, wall } from './calendarMotion'
 import { type Summary, compact, derive } from './report'
 import { type ModalName, YearSelect } from './Landing'
 import { readFiles, type ImportResult } from './read'
@@ -27,6 +28,53 @@ type Props = {
   play: (s?: Summary, excerpts?: string[]) => void
   files: File[] | null
 }
+
+function ReadyKey() {
+  return (
+    <svg aria-hidden="true" viewBox="-1 -6 19 18" width="68" height="64" fill="none">
+      <defs>
+        <linearGradient id="readyBlue" x1="0" y1="0" x2="0.6" y2="1">
+          <stop stopColor="#3393ff" />
+          <stop offset="1" stopColor="#0966ec" />
+        </linearGradient>
+      </defs>
+      <path d={wall(3)} fill="#0649bf" />
+      <path d={shade(3)} fill="#155bd7" />
+      <path d={cap} transform="translate(0 -3)" fill="url(#readyBlue)" />
+      <path
+        d="M5.3 1.5 8 3.5 11.5 -1"
+        stroke="white"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function comparisonRows(r: Summary, opponent: Card): [string, number | null, number | null][] {
+  if ('prompts' in opponent) {
+    const d = derive(r)
+    return [
+      ['Prompts', r.prompts, opponent.prompts],
+      ['Sessions', r.sessions, opponent.sessions],
+      ['Active days', d.activeDays, opponent.activeDays],
+      ['Best streak', d.streak, opponent.streak],
+      ['Agent calls', r.agents, opponent.agents],
+      ['Tool calls', r.tools, opponent.tools],
+      ['Tokens', r.tokens, opponent.tokens],
+    ]
+  }
+  return [
+    ['Subagents spawned', r.swarm?.spawned ?? null, opponent.swarm.spawned],
+    ['Most in one session', r.swarm?.maxInSession ?? null, opponent.swarm.maxInSession],
+    ['Most at once', r.swarm?.peakParallel ?? null, opponent.swarm.peakParallel],
+    ['Main agent tokens', r.swarm?.mainTokens ?? null, opponent.swarm.mainTokens],
+    ['Subagent tokens', r.swarm?.subagentTokens ?? null, opponent.swarm.subagentTokens],
+    ['Other tokens', r.swarm?.otherTokens ?? null, opponent.swarm.otherTokens],
+  ]
+}
+
 const how = [
   [
     'Where do I find my sessions?',
@@ -335,14 +383,14 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
         <div className="brief">
           <h3>On this site</h3>
           <p>
-            Your files stay on this device. Reload to clear your recap and any prompt excerpts from
-            memory.
+            Your files stay on this device. Folder imports show short prompt excerpts in your recap.
+            Reload to clear them from memory.
           </p>
           <AnalyticsSettings />
           <h3>Using the prompt</h3>
           <p>
-            Codex saves an offline recap on your computer. Codex sees the output path and totals.
-            The file contains aggregate stats and excludes prompt text.
+            Codex saves an offline recap on your computer. Codex sees the file path and any
+            warnings. The file contains aggregate stats and excludes prompt text.
           </p>
           <h3>Sharing</h3>
           <p>
@@ -370,31 +418,19 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
     )
   else if (result) {
     const { report: r, skipped } = result
-    const d = derive(r)
-    const comparison: [string, number | null, number | null][] = !opponent
-      ? []
-      : 'prompts' in opponent
-        ? [
-            ['Prompts', r.prompts, opponent.prompts],
-            ['Sessions', r.sessions, opponent.sessions],
-            ['Active days', d.activeDays, opponent.activeDays],
-            ['Best streak', d.streak, opponent.streak],
-            ['Agent calls', r.agents, opponent.agents],
-            ['Tool calls', r.tools, opponent.tools],
-            ['Tokens', r.tokens, opponent.tokens],
-          ]
-        : [
-            ['Subagents spawned', r.swarm?.spawned ?? null, opponent.swarm.spawned],
-            ['Most in one session', r.swarm?.maxInSession ?? null, opponent.swarm.maxInSession],
-            ['Most at once', r.swarm?.peakParallel ?? null, opponent.swarm.peakParallel],
-            ['Main agent tokens', r.swarm?.mainTokens ?? null, opponent.swarm.mainTokens],
-            ['Subagent tokens', r.swarm?.subagentTokens ?? null, opponent.swarm.subagentTokens],
-            ['Other tokens', r.swarm?.otherTokens ?? null, opponent.swarm.otherTokens],
-          ]
     body = (
       <>
-        <h2 tabIndex={-1}>{opponent ? 'Compare activity' : 'Your ' + r.year + ' recap'}</h2>
-        {opponent ? (
+        <h2 tabIndex={-1} className={opponent ? undefined : 'recapReady'}>
+          {opponent ? (
+            'Compare activity'
+          ) : (
+            <>
+              <ReadyKey />
+              Your {r.year} Wrapped is ready
+            </>
+          )}
+        </h2>
+        {opponent && (
           <table className="compare">
             <thead>
               <tr>
@@ -406,7 +442,7 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               </tr>
             </thead>
             <tbody>
-              {comparison.map(([key, ours, theirs]) => (
+              {comparisonRows(r, opponent).map(([key, ours, theirs]) => (
                 <tr key={key}>
                   <th scope="row">{key}</th>
                   {[ours, theirs].map((n, index) => (
@@ -428,44 +464,11 @@ export function ImportPanel({ name, year, change, open, close, play, files, oppo
               ))}
             </tbody>
           </table>
-        ) : (
-          <div className="statGrid">
-            {[
-              [r.prompts, 'Prompts'],
-              [r.sessions, 'Sessions'],
-              [r.projects, 'Folders'],
-              [d.activeDays, 'Active days'],
-              [d.streak, 'Day streak'],
-              r.swarm ? [r.swarm.spawned, 'Subagents'] : [r.agents, 'Agent calls'],
-              [r.tools, 'Tool calls'],
-              [r.tokens, 'Tokens'],
-              [d.peakHour, 'Peak hour'],
-              ...(r.swarm
-                ? [
-                    [r.swarm.peakParallel, 'Most at once'],
-                    [r.swarm.mainTokens, 'Main tokens'],
-                    [r.swarm.subagentTokens, 'Subagent tokens'],
-                  ]
-                : []),
-            ].map(([n, label]) => (
-              <div
-                key={label}
-                title={typeof n === 'number' ? n.toLocaleString('en-US') : 'Unavailable'}
-              >
-                <b>
-                  {typeof n === 'number'
-                    ? label === 'Peak hour'
-                      ? (n % 12 || 12) + (n < 12 ? 'am' : 'pm')
-                      : compact(n)
-                    : '—'}
-                </b>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
         )}
         {skipped > 0 && (
-          <p className="warning">Some records couldn’t be read. Your totals may be incomplete.</p>
+          <p className="warning" role="status">
+            Some records couldn’t be read.
+          </p>
         )}
         <button
           className="primary fill"

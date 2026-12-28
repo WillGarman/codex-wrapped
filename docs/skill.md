@@ -6,7 +6,7 @@ On [Codex Wrapped](https://codexwrapped.com), choose **See my Wrapped → Copy p
 
 Codex downloads the exporter, checks its SHA-256 against the [hosted skill](https://codexwrapped.com/skill.md), and runs it locally. Open the HTML file it returns in your browser. The story, questions and card editor work offline. You can replay the file at any time.
 
-The exporter reads active and archived sessions. Codex sees the output path, counts and any warnings. The file contains your aggregate report, including daily activity, and excludes prompt text. Share a card if you only want to share selected totals. For optional prompt excerpts, use **Choose folder** on the site.
+The exporter reads active and archived sessions. For HTML recaps, Codex sees the output path and any warnings. The file contains your aggregate report, including daily activity, and excludes prompt text. Share a card if you only want to share selected totals. Choosing a folder on the site shows short prompt excerpts automatically during the recap.
 
 ## Compare with a friend
 

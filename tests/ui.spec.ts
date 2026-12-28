@@ -322,7 +322,7 @@ test('the skill returns a standalone recap with offline replay and share control
   }
 })
 
-test('imports a sessions directory locally and previews the selected year', async ({ page }) => {
+test('imports a sessions directory locally without revealing the stats early', async ({ page }) => {
   const temp = await mkdtemp(join(tmpdir(), 'codex-wrapped-ui-'))
   try {
     const sessions = join(temp, 'sessions')
@@ -332,23 +332,11 @@ test('imports a sessions directory locally and previews the selected year', asyn
     await selectFile(page, 'Choose folder', sessions)
 
     const dialog = page.getByRole('dialog', { name: 'Your Wrapped' })
-    await expect(dialog.getByRole('heading', { name: `Your ${currentYear} recap` })).toBeVisible()
-    const stats = dialog.locator('.statGrid > div')
-    await expect(stats.filter({ has: page.getByText('Prompts', { exact: true }) })).toHaveText(
-      /^2\s*Prompts$/,
-    )
-    await expect(stats.filter({ has: page.getByText('Sessions', { exact: true }) })).toHaveText(
-      /^1\s*Sessions$/,
-    )
-    await expect(stats.filter({ has: page.getByText('Day streak', { exact: true }) })).toHaveText(
-      /^2\s*Day streak$/,
-    )
-    await expect(stats.filter({ has: page.getByText('Agent calls', { exact: true }) })).toHaveText(
-      /^1\s*Agent calls$/,
-    )
-    await expect(stats.filter({ has: page.getByText('Tokens', { exact: true }) })).toHaveText(
-      /^120\s*Tokens$/,
-    )
+    await expect(
+      dialog.getByRole('heading', { name: `Your ${currentYear} Wrapped is ready` }),
+    ).toBeFocused()
+    expect((await dialog.innerText()).match(/\d+/g)).toEqual([String(currentYear)])
+    await expect(dialog).not.toContainText(/prompts|tokens|streak|sessions/i)
     await expect(dialog.getByText(/Some records couldn’t be read/)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'View recap' }).click()
@@ -372,8 +360,11 @@ test('reports invalid JSON and allows a valid summary to be selected afterward',
   )
 
   await selectFile(page, 'Import JSON', summaryFile())
-  await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Your 2025 Wrapped is ready' })).toBeVisible()
   await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog).not.toContainText('Some records')
+  await dialog.getByRole('button', { name: 'Choose different files' }).click()
+  await selectFile(page, 'Import JSON', summaryFile())
   await dialog.getByRole('button', { name: 'View recap' }).click()
   await expect(page.getByRole('heading', { name: /prompts/i })).toBeVisible()
   await expect(page.getByText('7', { exact: true })).toBeVisible()
@@ -404,7 +395,7 @@ test('cancels an in-progress import and can retry', async ({ page }) => {
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 
   await selectFile(page, 'Import JSON', summaryFile())
-  await expect(dialog.getByRole('heading', { name: 'Your 2025 recap' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Your 2025 Wrapped is ready' })).toBeVisible()
 })
 
 test('opens the demo, navigates chapters, and closes it with the keyboard', async ({ page }) => {
@@ -970,7 +961,7 @@ test('answers with the keyboard and reorders the example into a ranked list', as
   await expect(page.locator('.promptAmount')).toHaveCount(3)
 })
 
-test('local prompt excerpts require a deliberate reveal and never enter a card', async ({
+test('local prompt excerpts appear cleanly without a toggle and never enter a card', async ({
   page,
   context,
 }) => {
@@ -982,9 +973,9 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
     row(stamp(1), 'session_meta', { id: 'synthetic', source: 'cli', model: 'gpt-5.4' }),
   ]
   for (const [i, message] of [
-    'First choice',
+    'Can you run the checks&#x20; Yes, here is the output',
     privateMarker + ' token=do-not-display',
-    'Third choice',
+    'npx example run --test \'{"dryRun":true}\'\\ zsh: command not found: npx',
   ].entries()) {
     const turn_id = 'q' + i,
       t = stamp(i + 1)
@@ -1003,18 +994,20 @@ test('local prompt excerpts require a deliberate reveal and never enter a card',
   })
   await click('View recap')
   await advanceTo(page, 'Top prompts')
-  await expect(page.locator('body')).not.toContainText(privateMarker)
-  await expect(page.getByRole('button', { name: 'Show prompt text' })).toBeInViewport()
-  await click('Show prompt text')
-  await expect(page.locator('.snippet').nth(1)).toContainText(privateMarker)
+  await expect(page.getByRole('button', { name: /(?:Show|Hide) prompt text/i })).toHaveCount(0)
+  await expect(page.locator('.snippet')).toHaveText([
+    'Can you run the checks',
+    privateMarker + ' …',
+    'npx example run --test',
+  ])
   await expect(page.locator('body')).not.toContainText('do-not-display')
   await page.locator('button.promptRow').first().click()
   await expect(page.getByRole('status')).toHaveText('Your pick ranked #3')
   await expect(page.locator('.promptAmount').first()).toHaveText('440 tokens')
   await clickSide(page, 'right')
   await clickSide(page, 'left')
-  await expect(page.locator('body')).not.toContainText(privateMarker)
-  await click('Show prompt text')
+  await expect(page.locator('.snippet').first()).toContainText(privateMarker)
+  await expect(page.getByRole('button', { name: /(?:Show|Hide) prompt text/i })).toHaveCount(0)
   await click('Share recap')
   await expect(page.locator('body')).not.toContainText(privateMarker)
   await click('Copy link')

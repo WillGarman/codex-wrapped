@@ -530,7 +530,6 @@ export function Story({
             question={data.questions[chapter]}
             rows={s.topPrompts!}
             excerpts={excerpts}
-            demo={isDemo}
             quiz={quiz}
           />
         ) : (

@@ -164,6 +164,7 @@ async function main() {
   if (options.out !== undefined && options.out.trim() === '') {
     throw new CliError('Choose a filename for --out.')
   }
+  const html = /\.html$/i.test(options.out ?? '')
   const collector = createCollector(year)
   const home = resolve(process.env.CODEX_HOME || join(homedir(), '.codex'))
   const roots = [join(home, 'sessions'), join(home, 'archived_sessions')]
@@ -184,7 +185,7 @@ async function main() {
         const file = collector.startFile()
         readLines(handle, details.size, path.toLowerCase().endsWith('.zst'), (line) => {
           if (line === null || !file.line(line)) skipped.lines += 1
-          if (Date.now() - lastProgress >= 2000) {
+          if (!html && Date.now() - lastProgress >= 2000) {
             process.stderr.write(`Read ${files} complete session files…\n`)
             lastProgress = Date.now()
           }
@@ -199,12 +200,14 @@ async function main() {
     }
   }
 
-  if (skipped.locations > 0) {
+  if (html && (skipped.locations || skipped.lines)) {
+    process.stderr.write('Some records couldn’t be read.\n')
+  } else if (skipped.locations > 0) {
     process.stderr.write(
       `Skipped ${skipped.locations} unreadable ${skipped.locations === 1 ? 'location' : 'locations'}.\n`,
     )
   }
-  if (skipped.lines > 0)
+  if (!html && skipped.lines > 0)
     process.stderr.write(`Skipped ${skipped.lines} malformed or oversized lines.\n`)
   if (files === 0)
     throw new CliError('No readable Codex JSONL session files were found. Check CODEX_HOME.')
@@ -214,7 +217,7 @@ async function main() {
   const json = `${JSON.stringify(report, null, 2)}\n`
   if (options.out !== undefined) {
     let content = json
-    if (/\.html$/i.test(options.out)) {
+    if (html) {
       if (typeof __WRAPPED_HTML__ === 'undefined')
         throw new CliError('Use the bundled wrap.mjs to export HTML.')
       const template = inflateRawSync(Buffer.from(__WRAPPED_HTML__, 'base64')).toString('utf8')
@@ -222,7 +225,9 @@ async function main() {
     }
     await writeReport(options.out, content, roots)
     process.stderr.write(
-      `Wrote a local report with ${report.sessions} sessions and ${report.prompts} prompts.\n`,
+      html
+        ? `Your ${year} Wrapped is ready.\n`
+        : `Wrote a local report with ${report.sessions} sessions and ${report.prompts} prompts.\n`,
     )
   } else {
     process.stdout.write(json)

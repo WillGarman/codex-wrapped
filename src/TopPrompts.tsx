@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Quiz } from './Timeline'
 import type { PromptRank } from './report'
 import './top-prompts.css'
@@ -10,13 +9,11 @@ type Props = {
   rows: PromptRank[]
   excerpts?: string[]
   question?: string
-  demo: boolean
   quiz: Quiz
 }
 
-export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
+export function TopPrompts({ rows, excerpts, quiz, question }: Props) {
   const { asking, guess, answer } = quiz
-  const [visible, setVisible] = useState(demo)
   const list = useRef<HTMLOListElement>(null)
   const previous = useRef(new Map<string, number>())
   const byDate = useMemo(
@@ -96,7 +93,7 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
         {order.map((i, slot) => {
           const row = rows[i]
           const when = date.format(new Date(row.day + 'T12:00Z'))
-          const text = visible && excerpts?.[i]
+          const text = excerpts?.[i]
           const rank = rankOf(i)
           const letter = 'ABC'[slot]
           const label = text || when + ' · ' + (row.model === 'Other' ? 'Codex' : row.model)
@@ -150,21 +147,13 @@ export function TopPrompts({ rows, excerpts, demo, quiz, question }: Props) {
           )
         })}
       </ol>
-      <div className="promptTools">
-        {!demo && excerpts?.some(Boolean) && (
-          <button className="reveal" aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
-            {visible ? <EyeOff size={15} /> : <Eye size={15} />}{' '}
-            {visible ? 'Hide prompt text' : 'Show prompt text'}
-          </button>
-        )}
-        {pickedRank !== null ? (
-          <span className="verdict" role="status">
-            {pickedRank === 1 ? 'You got it' : 'Your pick ranked #' + pickedRank}
-          </span>
-        ) : !excerpts ? (
-          <span className="verdict">Choose your sessions folder to see prompt text.</span>
-        ) : null}
-      </div>
+      {pickedRank !== null ? (
+        <span className="verdict" role="status">
+          {pickedRank === 1 ? 'You got it' : 'Your pick ranked #' + pickedRank}
+        </span>
+      ) : !excerpts ? (
+        <span className="verdict">Choose your sessions folder to see prompt text.</span>
+      ) : null}
     </article>
   )
 }

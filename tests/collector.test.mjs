@@ -281,6 +281,9 @@ test("the standalone CLI scans nested and archived logs and emits only the aggre
 
   const standalone = run(home, "--year", "2026", "--out", "recap.html");
   assert.equal(standalone.status, 0, standalone.stderr);
+  assert.match(standalone.stderr, /Your 2026 Wrapped is ready/);
+  assert.match(standalone.stderr, /Some records couldn’t be read/);
+  assert.doesNotMatch(standalone.stderr, /\d+ (sessions?|prompts?|malformed|unreadable)/);
   const html = await readFile(join(home, "recap.html"), "utf8");
   const embedded = html.match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/);
   assert.ok(embedded);

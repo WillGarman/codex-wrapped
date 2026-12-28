@@ -258,34 +258,39 @@ kbd {
   width: 16px;
   height: 16px;
 }
-.statGrid {
-  margin-top: 20px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  background: #e9ebee;
-  border: 1px solid #e9ebee;
-  border-radius: 16px;
-  overflow: hidden;
+.panel:has(.recapReady) {
+  max-width: 410px;
 }
-.statGrid > div {
-  padding: 17px 10px;
+.panelBody:has(.recapReady) {
+  padding: 32px clamp(20px, 5vw, 28px) 22px;
+}
+.panel .recapReady {
+  padding: 0;
   text-align: center;
-  background: white;
+  font-size: clamp(21px, 5.6vw, 25px);
+  text-wrap: balance;
 }
-.statGrid b,
-.statGrid span {
+.recapReady svg {
   display: block;
+  margin: 0 auto 16px;
 }
-.statGrid b {
-  font: 535 clamp(22px, 7vw, 32px) var(--type);
-  letter-spacing: -0.05em;
-  color: var(--ink);
+.panel .recapReady + .warning {
+  text-align: center;
+  margin: 8px 0 0;
+  padding: 0;
+  background: none;
 }
-.statGrid span {
+.recapReady ~ .primary {
+  margin-top: 24px;
+}
+.recapReady ~ .center {
+  margin-top: 16px;
   color: var(--muted);
-  font-size: 13px;
-  margin-top: 4px;
+  text-decoration: none;
+  font-weight: 460;
+}
+.recapReady ~ .center:hover {
+  color: var(--ink);
 }
 .textbtn {
   font-size: 14px;
@@ -430,15 +435,6 @@ kbd {
 }
 @media (max-width: 420px) {
   .compare {
-    font-size: 12px;
-  }
-  .statGrid b {
-    font-size: clamp(18px, 6vw, 28px);
-  }
-  .statGrid > div {
-    padding: 13px 4px;
-  }
-  .statGrid span {
     font-size: 12px;
   }
 }

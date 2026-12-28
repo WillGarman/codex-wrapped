@@ -139,18 +139,11 @@
 .highest .promptTrack i {
   background: #1374fb;
 }
-.promptTools {
+.verdict {
+  display: block;
   margin: clamp(18px, 4vh, 46px) auto 0;
-  display: flex;
-  align-items: center;
-  gap: 6px 16px;
-  justify-content: center;
-  flex-wrap: wrap;
-  min-height: 44px;
   font-size: 15px;
   color: var(--muted);
-}
-.verdict {
   animation: rise 0.42s 0.52s both;
 }
 @media (max-width: 650px) {
@@ -184,13 +177,9 @@
   .promptTrack {
     height: 4px;
   }
-  .promptTools .reveal,
   .verdict {
     font-size: 13px;
     padding: 10px 6px;
-  }
-  .promptTools {
-    column-gap: 4px;
   }
   .promptChapter .chapterTitle {
     min-height: 96px;
@@ -203,7 +192,7 @@
   .promptChapter .promptList {
     margin-top: 14px;
   }
-  .promptChapter .promptTools {
+  .promptChapter .verdict {
     margin-top: 12px;
   }
 }
