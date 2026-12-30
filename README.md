@@ -41,3 +41,7 @@ Vercel bundles the offline viewer into the exporter and generates `/skill.md` an
 ## Credits
 
 Inspired by [Git Wrapped](https://git-wrapped.com/). The artwork, app and story are original. Fonts are Inter and IBM Plex Mono under the SIL Open Font License. Icons are from Lucide. The exporter bundles fzstd with its license.
+
+## License
+
+Codex Wrapped is available under the [MIT License](LICENSE). Third-party fonts, icons and libraries retain their [own licenses](public/licenses.txt).
