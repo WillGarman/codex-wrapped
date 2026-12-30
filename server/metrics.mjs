@@ -71,7 +71,7 @@ async function record(request, put) {
   return empty(204)
 }
 
-async function report(list) {
+export async function readVisits(list) {
   const visits = new Map()
   const cutoff = Date.now() - 30 * 86400000
   let cursor
@@ -94,7 +94,7 @@ async function report(list) {
     }
     cursor = page.hasMore ? page.cursor : undefined
   } while (cursor)
-  return Response.json([...visits.values()], { headers })
+  return [...visits.values()]
 }
 
 export async function metrics(request, store, env) {
@@ -103,7 +103,7 @@ export async function metrics(request, store, env) {
   try {
     if (request.method === 'GET') {
       if (!canRead(request.headers.get('authorization'), env.METRICS_READ_SHA256)) return empty(401)
-      return await report(store.list)
+      return Response.json(await readVisits(store.list), { headers })
     }
     if (request.method === 'POST') return await record(request, store.put)
     return empty(405)

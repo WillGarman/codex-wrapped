@@ -1,5 +1,21 @@
 # Query onboarding and sharing
 
+## Web dashboard
+
+Open [Codex Wrapped Analytics](https://codexwrapped.com/admin) and sign in. **Refresh** rereads the private report and highlights new or updated visits. The dashboard uses Pacific calendar days. The command line uses rolling time windows. Opening the dashboard sends no visit events.
+
+The dashboard uses a separate password. Sign-in sets a secure, HTTP-only cookie for 24 hours. The private Blob store holds a digest of the random session token and an expiry under `admin/sessions/v1/`. Signing out deletes the session. Refresh reads the session and lists the visit snapshots. Neither the dashboard nor its API needs the CLI read key.
+
+To rotate the password, run this in a trusted checkout with a fresh output filename.
+
+```sh
+node --env-file-if-exists=.env.analytics.local scripts/admin-password.mjs .env.admin.new.local
+```
+
+Save the generated password from the local file in your password manager. Set the printed `ADMIN_PASSWORD_HASH` in Vercel Production and redeploy. This invalidates existing sessions. Set `METRICS_EXCLUDE` to the same hashed test browser ID as the CLI to omit that browser. Keep both settings server-side. Without a valid verifier the admin API is disabled.
+
+## Command line
+
 Run from a trusted checkout on the machine with the read key. Node 22.18+ runs the SQL locally in an in-memory SQLite database. The API never accepts SQL.
 
 ```sh

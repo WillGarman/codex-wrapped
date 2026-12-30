@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import * as icons from 'lucide-react'
 import { shareResponse } from './server/share.ts'
 
 // Use the same preview handler for local development, production builds and tests.
@@ -43,4 +46,37 @@ function shareLinks(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), shareLinks()], build: { target: 'es2022' } })
+// Pre-render the small set of icons so the standalone dashboard needs no React runtime.
+const names = [
+  'ArrowUpRight',
+  'ChevronDown',
+  'ChevronRight',
+  'RefreshCw',
+  'UsersRound',
+  'Eye',
+  'EyeOff',
+  'CirclePlay',
+  'MousePointer2',
+  'FolderCheck',
+  'Share',
+  'Link2',
+  'Info',
+  'LogOut',
+] as const
+const adminIcons = Object.fromEntries(
+  names.map((name) => [
+    name,
+    renderToStaticMarkup(
+      createElement(icons[name], { size: 16, strokeWidth: 1.8, 'aria-hidden': true }),
+    ),
+  ]),
+)
+
+export default defineConfig({
+  plugins: [react(), shareLinks()],
+  define: { __ADMIN_ICONS__: JSON.stringify(adminIcons) },
+  build: {
+    target: 'es2022',
+    rolldownOptions: { input: ['index.html', 'admin.html'] },
+  },
+})

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="robots" content="noindex,nofollow,nosnippet" />
+    <link rel="icon" href="/admin/key.png" />
+    <title>Codex Wrapped Analytics</title>
+    <link rel="stylesheet" href="/admin/ui.css" />
+    <script type="module" src="/admin/ui.js"></script>
+  </head>
+  <body>
+    <div id="gate">
+      <form id="login" method="post">
+        <img src="/admin/key.png" alt="" width="76" height="76" />
+        <h1>Codex Wrapped</h1>
+        <div class="subtitle">Analytics</div>
+        <p id="checking" role="status">Loading…</p>
+        <div id="fields" hidden>
+          <label for="password">Password</label>
+          <div class="input">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+            <button type="button" id="reveal" aria-label="Show password">
+              <i data-icon="Eye"></i>
+            </button>
+          </div>
+          <p id="message" role="alert" hidden></p>
+          <button type="submit" id="signin">Sign in</button>
+        </div>
+        <noscript>Enable JavaScript to sign in.</noscript>
+      </form>
+    </div>
+    <main id="dashboard" hidden>
+      <header>
+        <h1><img src="/admin/key.png" alt="" />Codex Wrapped <span>Analytics</span></h1>
+        <div class="actions">
+          <span id="status" role="status">Connecting…</span>
+          <button id="refresh" title="Refresh from production">
+            <i data-icon="RefreshCw"></i> Refresh
+          </button>
+          <button id="logout" title="Sign out" aria-label="Sign out">
+            <i data-icon="LogOut"></i>
+          </button>
+        </div>
+      </header>
+      <div id="error" role="alert" hidden></div>
+      <div id="content" hidden>
+        <div class="period">
+          <div id="ranges" role="group" aria-label="Date range">
+            <button data-days="1">Today</button><button data-days="-1">Yesterday</button
+            ><button data-days="7">7 days</button><button data-days="30">30 days</button>
+          </div>
+          <span id="dates"></span>
+        </div>
+        <section id="traffic" aria-label="Traffic trends">
+          <div id="metrics" role="group" aria-label="Chart metric"></div>
+          <div id="chart"></div>
+        </section>
+        <div class="breakdown">
+          <section aria-label="Onboarding">
+            <h2>
+              Onboarding
+              <button
+                class="info"
+                aria-label="How onboarding is counted"
+                aria-expanded="false"
+                aria-controls="buildNote"
+              >
+                <i data-icon="Info"></i>
+              </button>
+            </h2>
+            <p id="buildNote" hidden>
+              Each browser counts once per action. Recaps built counts successful folder or file
+              imports. We can’t see offline builds after a prompt is copied.
+            </p>
+            <div id="onboarding"></div>
+          </section>
+          <section aria-label="Sharing">
+            <h2>
+              Sharing
+              <button
+                class="info"
+                aria-label="How sharing is counted"
+                aria-expanded="false"
+                aria-controls="shareNote"
+              >
+                <i data-icon="Info"></i>
+              </button>
+            </h2>
+            <p id="shareNote" hidden>
+              Share clicks can include a canceled share. Link copies count successful clipboard
+              writes, including automatic copies when sharing is unavailable.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Demo</th>
+                  <th>Personal</th>
+                </tr>
+              </thead>
+              <tbody id="sharing"></tbody>
+            </table>
+          </section>
+        </div>
+        <section class="recent">
+          <div class="recentHead">
+            <h2>Recent visits <span id="total"></span></h2>
+            <label
+              ><select aria-label="Filter visits" id="filter">
+                <option value="">All visits</option>
+                <option value="active">With activity</option>
+                <option value="demo_clicked">Demo clicks</option>
+                <option value="start">Started</option>
+                <option value="prompt_copied">Prompt copied</option>
+                <option value="folder_selected">Folder selected</option>
+                <option value="generated">Recaps built</option>
+                <option value="recap_opened">Recaps opened</option>
+                <option value="demo_share">Demo sharing</option>
+                <option value="personal_share">Personal sharing</option>
+                <option value="return">Returning</option></select
+              ><i data-icon="ChevronDown"></i
+            ></label>
+          </div>
+          <div id="visits"></div>
+          <button id="more" hidden>Show more <i data-icon="ChevronDown"></i></button>
+        </section>
+        <footer>Visitors are counted by browser. Visit times are in Pacific time.</footer>
+      </div>
+    </main>
+  </body>
+</html>
