@@ -3,6 +3,7 @@
   "framework":"vite",
   "buildCommand":"npm run build",
   "outputDirectory":"dist",
+  "redirects":[{"source":"/admin/","destination":"/admin","permanent":false}],
   "rewrites":[
     {"source":"/admin","destination":"/admin.html"},
     {"source":"/share/:path*","destination":"/api/share?path=:path*"}
