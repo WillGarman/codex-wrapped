@@ -1,15 +1,19 @@
 # Codex Wrapped
 
-See your longest streak, which prompts used the most tokens, and how many hours your agents worked.
+See your year in Codex, from your longest streak to the prompt that used the most tokens.
 
 [**Make your Wrapped**](https://codexwrapped.com) · [Try the demo](https://codexwrapped.com/?story=demo)
+
+<div>
+  <video src="https://github.com/user-attachments/assets/015f4d34-c353-4278-bbe2-fc9ef89f5870" controls></video>
+</div>
 
 ## Get started
 
 Pick a year, click **See my Wrapped**, then choose how to read your sessions.
 
 - **Choose folder** — Select `~/.codex/sessions` to see your recap in the browser.
-- **Copy prompt** — Paste it into Codex to include archived sessions and get an offline HTML recap. [Requires Node.js 20+](docs/skill.md).
+- **Copy prompt** — Paste it into Codex for an offline HTML recap that includes archived sessions. Requires Node.js 20+.
 
 At the end, pick a card design, then save a PNG or share a link.
 
@@ -17,9 +21,9 @@ At the end, pick a card design, then save a PNG or share a link.
 
 Your session files stay on your device. No sign-in required.
 
-- **Prompts** can appear on screen during a folder recap. Cards and shared links exclude prompt text.
-- **Share links** contain the exact numbers on your card. Anyone with the link can read them, and links can’t be revoked.
-- **[Site analytics](docs/analytics.md)** count visits and actions. You can turn them off under **Privacy**.
+- **Prompts** can appear on screen when you use a folder. Cards and links exclude prompt text.
+- **Share links** reveal your card’s exact totals to anyone with the link. You can’t revoke them.
+- **[Site analytics](docs/analytics.md)** use a random browser ID for 30 days to count visits and actions. Turn them off under **Privacy**.
 
 ## Run locally
 
