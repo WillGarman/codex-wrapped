@@ -4,9 +4,12 @@ See your year in Codex, from your longest streak to the prompt that used the mos
 
 [**Make your Wrapped**](https://codexwrapped.com) · [Try the demo](https://codexwrapped.com/?story=demo)
 
-<div>
-  <video src="https://github.com/user-attachments/assets/015f4d34-c353-4278-bbe2-fc9ef89f5870" controls></video>
-</div>
+<a href="https://github.com/user-attachments/assets/015f4d34-c353-4278-bbe2-fc9ef89f5870" title="Watch in HD with sound">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="public/preview.png">
+    <img src="public/preview.png" width="100%" alt="Watch the 28-second Codex Wrapped demo in HD with sound">
+  </picture>
+</a>
 
 ## Get started
 
